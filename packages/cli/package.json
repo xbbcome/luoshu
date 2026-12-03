@@ -1,0 +1,15 @@
+{
+  "name": "@luoshu/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "src/main.ts",
+  "bin": {
+    "luoshu": "src/main.ts"
+  },
+  "dependencies": {
+    "@luoshu/core": "workspace:*",
+    "@luoshu/clang": "workspace:*",
+    "@luoshu/store": "workspace:*",
+    "@luoshu/svf": "workspace:*"
+  }
+}

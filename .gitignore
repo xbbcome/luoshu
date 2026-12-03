@@ -1,0 +1,34 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+*.tsbuildinfo
+*.log
+
+# luoshu artifacts
+.luoshu/
+*.graph.db
+*.graph.db-*
+
+# local compile database symlink / generated files
+compile_commands.json
+build/compile_commands.json
+
+# vendored SVF source tree and its build output (81 MB, fetch with .dev/setup-svf.sh)
+.dev/svf/
+
+# release artifacts
+*.tar.gz
+packages.zip
+
+# editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# compiled native helper (build with .dev/build-extract.sh)
+packages/clang/native/luoshu-extract
+
