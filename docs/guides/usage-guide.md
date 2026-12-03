@@ -5,10 +5,10 @@ owner: 知微（UX）
 reviewers: [白砚]
 updated: 2026-12-03
 scope: 安装、命令参考、查询用法、已知限制与排障
-related: [design/system-design.md, delivery/validation/rxrpc.md]
+related: [design/system-design.md, engineering/data-schema.md, engineering/entry-rules.md, engineering/flow-entries-guide.md, delivery/validation/rxrpc.md]
 supersedes: null
 superseded_by: null
-cli: luoshu 0.1.0（index/symbols/callees/callers/chain/reach/stats/toolchain）
+cli: luoshu 0.1.0（index/symbols/callees/callers/chain/reach/stats/toolchain/flow/entries/export/status）
 ---
 
 # 洛书（Luoshu）使用手册
@@ -105,6 +105,11 @@ luoshu callees <项目目录> main                  # main 调用了谁
 luoshu callers <项目目录> handler_a             # 谁调用了 handler_a
 luoshu chain   <项目目录> main handler_a        # main -> handler_a 的调用路径
 luoshu reach   <项目目录> main                  # main 可达的全部函数
+luoshu reach   <项目目录> --entries            # 从所有识别入口出发的可达子图
+luoshu flow    <项目目录> list_sum             # 变量 def-use / 数据流
+luoshu entries <项目目录>                     # 识别入口点（main/操作表/导出符号等）
+luoshu export  <项目目录> --out dump.ndjson     # 全量导出 NDJSON（9 张表）
+luoshu status  <项目目录>                      # 图谱健康检查（schema/TU 解析/解析率）
 luoshu stats   <项目目录>                       # 图谱统计
 luoshu toolchain                                # 工具链自检
 ```
@@ -225,14 +230,29 @@ BFS 逐层扩展 + 单条路径内去环，返回 `from -> to` 的全部调用�
 ### 5.6 `reach` — 可达子图
 
 ```
-luoshu reach <project> <function> [--kinds ...] [--system] [--same-tu] [--max-depth N]
+luoshu reach <project> [<function> | --entries] [--kinds ...] [--system] [--same-tu] [--max-depth N]
 ```
 
-正向 BFS 求某函数可达的全部函数与边数。
+正向 BFS 求某函数可达的全部函数与边数。`--entries` 不给函数名，改为从 `entries` 识别出的全部入口出发，返回它们的并集（入口本身的 `kind/source/confidence` 见 §5.12）。
 
 | 参数 | 说明 | 默认 |
 | --- | --- | --- |
 | `--max-depth N` | 最大深度 | 64 |
+| `--entries` | 从所有入口出发（如 `process` 入口与 `lib-api` 操作表项） | 关闭 |
+| `--kinds ...` | 边类型过滤 | 全部 |
+| `--system` | 含外部/系统符号 | 关闭 |
+| `--same-tu` | 只看同一文件内的边（近似不跨 TU） | 关闭 |
+
+示例（`examples/demo`）：
+
+```bash
+luoshu reach examples/demo --entries
+# 从 3 个入口出发可达 17 个函数（21 条边）
+luoshu reach examples/demo --entries --same-tu   # 3 个函数（2 条边）
+luoshu reach examples/demo --entries --system    # 18 个函数（23 条边）
+```
+
+`--entries --json` 时 `data` 含 `functions[]` 与 `edges[]`（符号/边字段与查询结果一致），`meta` 在顶层给出 `entry_count/function_count/edge_count/max_depth`。
 
 ### 5.7 `stats` — 图谱统计
 
@@ -268,6 +288,148 @@ luoshu toolchain
 2. **全限定名**（如 `Shape::describe`、`ns::Class::method`）
 3. **裸函数名**（如 `main`，若有多个同名重载会报歧义并列出候选）
 
+### 5.11 `flow` — 变量 def-use / 数据流
+
+```
+luoshu flow <project> <function|variable> [变量名] [--var <name>] [--json] [--ndjson]
+```
+
+先按函数定位（§5.10）；解析不到函数时把第一个位置参数当变量名，跨函数查数据流。第二个位置参数或 `--var` 可限定变量。
+
+| 参数 | 说明 |
+| --- | --- |
+| `<function>` | 函数名/全限定名/USR |
+| `[变量名]`、`--var <name>` | 只看该变量的数据流 |
+| `--json` | 输出单个 JSON 对象 |
+| `--ndjson` | 每行一条数据流，便于管道/落库 |
+
+人类可读输出按变量分组，每条：`kind  file:line:col  stmt=<stmt_kind> [base=<基变量> field=<字段>]`。
+
+- `kind` 8 种：`def`、`use`、`return`、`deref`、`read-field`、`write-field`、`array-index`、`call-arg`。
+- `stmt_kind` 6 种：`expr`、`decl-init`、`assign`、`compound-assign`、`return`、`param`。
+- `read-field` / `write-field` 额外带 `base_var` 与 `field_text`（如 `base=p field=p->value`）。
+
+JSON 顶层：`{schema_version:"1", command:"flow", ok, project, function, data[], meta:{total,var}}`；`data` 每项 `func_usr, var_usr, var_name, kind, file, line, col, stmt_kind, base_var, field_text`。`--ndjson` 每行 `type:"dataflow"`，字段同上。
+
+示例（`examples/demo`）：
+
+```bash
+luoshu flow examples/demo list_sum
+# list_sum 的 def-use（13 行）:
+#   head:
+#     def  …/linked_list.c:15:40  stmt=param
+#     use  …/linked_list.c:17:28  stmt=expr
+#   p:
+#     read-field  …/linked_list.c:19:21  stmt=expr base=p field=p->value
+luoshu flow examples/demo list_sum --var p    # 7 行，仅 p
+```
+
+退出码：`0` 有输出（可为空）；`2` 用法错误或无结果（如 `flow examples/demo no_such_thing`）；`1` 运行错误（图谱缺失等）。
+
+### 5.12 `entries` — 识别入口点
+
+```
+luoshu entries <project> [--kinds <k1,k2>] [--json] [--ndjson]
+```
+
+入口 `kind` 8 类：`process`、`syscall`、`ioctl`、`netlink`、`lib-api`、`exported-symbol`、`test`、`user-defined`。
+
+判定优先级从高到低（命中即停，后一类不覆盖前一类）：
+
+1. 用户配置 `luoshu.entries.json`（`kind` 可自定义，`confidence=high`）
+2. `main`/`wmain`/`WinMain`（`process`，`high`）
+3. 操作表（`op-table:<表名>`，`lib-api`/`ioctl`/`netlink`，`medium`）
+4. `EXPORT_SYMBOL` 导出符号（`exported-symbol`，`high`）
+5. 命名模式与 `^test_` 前缀（`test`，`low`）
+
+`source` 记录命中规则（如 `op-table:g_ops`）。完整规则见 [入口点规则文档](../engineering/entry-rules.md)。
+
+输出每行：`name  kind=<kind>  source=<source>  confidence=<high|medium|low> [file:line]`，末尾 `(共 N 个入口)`。
+JSON 顶层：`{schema_version:"1", command:"entries", ok, project, data[], meta:{total,kinds}}`；`data` 每项 `func_usr, name, kind, source, confidence, file, line`；`--ndjson` 每行 `type:"entry"`。
+
+示例：
+
+```bash
+luoshu entries examples/demo
+# op_recv  kind=lib-api  source=op-table:g_ops  confidence=medium [ …/fn_ptr_table.c:14]
+# op_send  kind=lib-api  source=op-table:g_ops  confidence=medium [ …/fn_ptr_table.c:10]
+# main     kind=process  source=main           confidence=high   [ …/main.cpp:10]
+# (共 3 个入口)
+luoshu entries examples/demo --kinds lib-api   # 2 个
+```
+
+退出码：`0` 正常；`2` 用法错误或 `--kinds` 非法取值；`1` 运行错误。
+
+### 5.13 `export` — 全量导出 NDJSON
+
+```
+luoshu export <project> [--name <graph>] [--format ndjson] [--tables <a,b>] [--nodes] [--edges] [--out <path>]
+```
+
+导出图谱 9 张逻辑表（行数/`schema_version` 与库内校验）：
+
+| 逻辑表 | 对应数据 | 内容 |
+| --- | --- | --- |
+| `symbols` | `symbols` | 符号 |
+| `refs` | `call_edges` | 调用边（`kind` 含 `external-entry` 占位边） |
+| `inherits` | `inherit_edges` | 继承边 |
+| `tus` | `translation_units` | 翻译单元及 `status/note` |
+| `unresolved` | `unresolved_calls` | 未解析调用点及原因 |
+| `bindings` | `param_bindings` | 实参→形参绑定 |
+| `points_to` | `points_to` | 指针指向集 |
+| `def_use` | `data_flows` | 变量 def-use 数据流 |
+| `entries` | `entry_points` | 入口点 |
+
+参数：`--format` 仅支持 `ndjson`；`--tables a,b` 只导指定表；`--nodes` 只导符号、`--edges` 只导边；`--out <path>` 写文件（此时 stdout 为空）。
+
+每行一个 JSON 对象：`{"schema_version":4,"table":"<逻辑表>","row":{...}}`。stderr 打印每表「写入行数（库内 COUNT(*)）」与总数；行数不一致时 exit `1`；库中缺失的表跳过并提示。字段语义见 [数据字典](../engineering/data-schema.md)。
+
+示例：
+
+```bash
+luoshu export examples/demo --format ndjson --out /tmp/demo.ndjson
+# stderr: [export] symbols（symbols）: 107 行（库内 107）
+#         [export] refs（call_edges）: 29 行（库内 29）
+#         … [export] 完成: 336 行 / 9 张表，schema_version=4，输出 /tmp/demo.ndjson
+wc -l /tmp/demo.ndjson   # 336
+head -1 /tmp/demo.ndjson # {"schema_version":4,"table":"symbols","row":{…}}
+```
+
+退出码：`0` 成功；`1` 行数校验或写文件失败；`2` 用法错误（如 `--format json`）。
+
+### 5.14 `status` — 图谱健康检查
+
+```
+luoshu status <project> [--json] [--strict] [--min-resolve-rate <0~1>]
+```
+
+人类可读输出：schema 版本（与当前期望版本对比、是否过期）、生成时间、clang/SVF 版本、符号数（项目内/外部）、按 `kind` 的调用边数、未解析调用点数、参数绑定数、指针指向集数（含未解析）、翻译单元数与 `parse-error` 数、间接调用解析率、质量结论。
+
+| 参数 | 说明 |
+| --- | --- |
+| `--json` | JSON 输出 |
+| `--strict` | 有质量问题（parse-error、schema 过期、解析率低于要求）时 exit `1` |
+| `--min-resolve-rate <0~1>` | 要求间接调用解析率不低于该值；越界（如 `2`）exit `2` |
+
+JSON 顶层 `{schema_version:"1", command:"status", ok, project, data}`；`data` 含 `schema_version, expected_schema_version, stale_schema, generated_at, clang_version, svf_version, symbols{total,project,external}, call_edges, unresolved, param_bindings, points_to, translation_units{total,by_status,parse_failures,missing_note}, resolve_rate{resolved,unresolved,rate}, tables, quality{ok,problems}`。
+
+示例：
+
+```bash
+luoshu status examples/demo
+#   schema_version: 4（当前 4）
+#   符号: 107（项目内 106 + 外部 1）
+#   翻译单元: 7（ok=7），parse-error 0，缺 note 0
+#   间接调用解析率: 33.3%（1/3）
+#   质量: OK
+luoshu status examples/demo --strict; echo $?                       # 0
+luoshu status examples/demo --min-resolve-rate 0.9 --strict; echo $? # 1（33.3% < 90%）
+```
+
+坏 TU：`index` 对语法错误不中断，`status` 显示「N 个翻译单元解析失败（status=parse-error）」，`--strict` 返回 `1`；`parse-error` 的 note 保留 clang 首条诊断（如 `bad.c:1:28: expected expression`）。
+
+退出码：`0` 正常；`1` `--strict` 下有质量问题或图谱缺失；`2` 用法/参数错误（如 `--ndjson`）。
+
 ---
 
 ## 6. 边类型与符号类型
@@ -279,6 +441,7 @@ luoshu toolchain
 | `direct` | AST 直接调用 `CallExpr → FunctionDecl` | 确定性最高 |
 | `virtual-cha` | 虚函数分派，CHA（Class Hierarchy Analysis）保守给出所有 override | 完整但可能过估 |
 | `indirect-svf` | SVF Andersen 指针分析解析函数指针/间接调用 | 精确（受 Andersen field-sensitive 精度限制） |
+| `external-entry` | 入口函数的外部调用者占位边（把未知外部调用者聚合到入口） | 占位/近似，不展开外部实现 |
 
 ### 6.2 符号类型（SymbolKind）
 
@@ -341,7 +504,12 @@ luoshu toolchain
 | `call_edges` | 调用边（caller_usr/callee_usr/kind/file/line/col + 间接调用证据 indirect_var/points_to_set） |
 | `inherit_edges` | 继承边（derived_usr/base_usr/access/is_virtual） |
 | `translation_units` | 编译单元（file/flags/status/note） |
-| `meta` | 元信息（projectRoot/clangVersion/svfVersion/edgeStats/symbolStats） |
+| `unresolved_calls` | 未解析调用点（caller_usr/callee_raw/site_file/site_line/site_col/reason/tu_file/confidence） |
+| `param_bindings` | 参数绑定（caller_usr/callee_usr/call_file/call_line/call_col/arg_index/arg_expr/formal_usr/formal_index/mapping） |
+| `points_to` | 指针指向集（edge_id/caller_usr/var_usr/field_path/pts_json/context/tu_file/unresolved） |
+| `data_flows` | 变量 def-use（func_usr/var_usr/var_name/kind/file/line/col/stmt_kind/base_var/field_text） |
+| `entry_points` | 入口点（func_usr/name/kind/source/confidence/file/line） |
+| `meta` | 元信息（projectRoot/generatedAt/clangVersion/schemaVersion/edgeStats/symbolStats；svfVersion 仅启用 SVF 时写入） |
 
 索引为 **原子覆盖重写**（`BEGIN IMMEDIATE` → DROP+CREATE+INSERT → `COMMIT`，失败回滚）。
 
@@ -472,7 +640,10 @@ luoshu index <项目> --svf        # 正常使用，无需网络
 - **宏函数**：不生成独立符号（`fromMacro` 字段保留但抽取器当前不填充）。
 - **头文件 / `.inl`**：被翻译单元 `#include` 的 `.inl` 随 TU 自动索引；**纯头文件库自动进入头文件模式**，已有编译单元的项目需显式 `--headers`。头文件模式跳过 SVF 位码分析。
 - **仅 x86_64**：离线包仅支持 x86_64，ARM 需重新构建。
-- **同一 TU 判定**：`--same-tu` / `crossTu:false` 以「调用方与被调方声明/定义在同一文件」近似同一翻译单元（抽取器不记录符号所属 TU）。
+- **同一 TU 判定**：`--same-tu` / `crossTu:false` 以「调用方与被调方声明/定义在同一文件」近似同一翻译单元（抽取器不记录符号所属 TU）。**跨 TU 可达性尚未实现**，`reach --entries --same-tu` 只是按文件近似。
+- **间接调用解析率低**：`status` 会给出真实解析率（demo 33.3%，1/3；rxrpc 2449 个调用点仅 121 条边，约 4.9%）；`--min-resolve-rate` 可设门槛，低于要求时 `--strict` 退出 1。不要据此认为图谱不可用，直接调用与 CHA 结果仍然完整。
+- **坏翻译单元**：`index` 对语法错误不中断，问题 TU 记 `status=parse-error` 并在 `note` 保留 clang 首条诊断；`status --strict` 会因此退出 1。若希望索引阶段直接失败，目前没有 `--fail-on-error` 开关（后续需求）。
+- **schema 兼容**：图谱文件带 `schema_version`（当前 4）；旧版本图谱打开时 `status` 显示 `stale_schema` 并提示重新 `index`，升级后不要复用旧库。`export` 只支持 NDJSON，schema 版本写在每行 `schema_version` 字段。
 
 ### 12.2 排障
 
@@ -484,11 +655,18 @@ luoshu index <项目> --svf        # 正常使用，无需网络
 | `[index] 提示: 未找到 libclang 抽取器` | 运行 `bash .dev/build-extract.sh` 编译抽取器 |
 | 大型项目内存不足（ast-dump 回退时） | 确保有 `luoshu-extract`（优先使用），或提供 compile_commands.json |
 | `toolchain [fail]` | 检查 clang/llvm 是否安装、版本是否 18.x，或用 `LUOSHU_CLANG` 指定 |
+| `status` 显示 `parse-error N` | 看该 TU 的 `note` 修语法/头文件；修复后重新 `index` |
+| `status` 显示 `stale_schema` | 图谱由旧版本生成，重新运行 `luoshu index`（旧库不向下兼容） |
+| `export` 报「行数校验失败」 | 导出期间库被修改或表损坏；重新 `index` 后再导出 |
+| `status --min-resolve-rate` 退出 1 | 解析率低于要求，先看 `unresolved` 原因（ptr-field/ambiguous-name），必要时 `--svf` 索引 |
 
 ---
 
 ## 附：相关文档
 
 - 设计文档：[docs/design/system-design.md](../design/system-design.md)
+- 数据字典（export 行格式）：[docs/engineering/data-schema.md](../engineering/data-schema.md)
+- 入口点规则：[docs/engineering/entry-rules.md](../engineering/entry-rules.md)
+- flow / entries / reach --entries 使用指南：[docs/engineering/flow-entries-guide.md](../engineering/flow-entries-guide.md)
 - 内核 rxrpc 验证报告：[docs/delivery/validation/rxrpc.md](../delivery/validation/rxrpc.md)
 - 项目总览：[README.md](../../README.md)
