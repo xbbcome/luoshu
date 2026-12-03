@@ -26,6 +26,7 @@
 | 文档 | 状态 | 负责人 | 更新时间 | 摘要 |
 | --- | --- | --- | --- | --- |
 | [rxrpc 验证报告](delivery/validation/rxrpc.md) | active | 白砚 | 2026-12-03 | rxrpc 语料的规模、召回、精度与间接边限制 |
+| [rxrpc 2027 Q1 验证基线](delivery/validation/rxrpc-q1-baseline.md) | draft | 观澜 | 2026-12-03 | 同一语料上 P0 改造前的完整性、准确性、丰富性基线 |
 | [与 codegraph 1.6.7 对比](delivery/comparison/codegraph-1.6.7.md) | active | 承宇 | 2026-12-03 | 同语料下与 codegraph 1.6.7 的对比 |
 
 ## 工程规范
