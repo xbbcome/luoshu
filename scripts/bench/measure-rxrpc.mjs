@@ -77,16 +77,23 @@ const sampleRows = all(
   sample,
 );
 const cache = new Map();
-/** 图谱里的源码路径是 WSL 形式（/mnt/d/...），在 Windows 上读文件前要转回盘符路径 */
-function toWinPath(p) {
-  const m = /^\/mnt\/([a-z])\/(.*)$/.exec(p);
-  if (m) return `${m[1].toUpperCase()}:\\${m[2].replace(/\//g, '\\')}`;
+/**
+ * 图谱里的源码路径是 WSL 形式（/mnt/d/...）：
+ * - 在 Windows 上读文件前转回盘符路径（D:\...）；
+ * - 在 WSL/Linux 上 /mnt/d/... 可直接读，原样使用。
+ * 否则在 WSL 里跑会全部读不到源码，把准确性误报成 0。
+ */
+function toReadablePath(p) {
+  if (process.platform === 'win32') {
+    const m = /^\/mnt\/([a-z])\/(.*)$/.exec(p);
+    if (m) return `${m[1].toUpperCase()}:\\${m[2].replace(/\//g, '\\')}`;
+  }
   return p;
 }
 function sourceLine(file, line) {
   if (!cache.has(file)) {
     try {
-      cache.set(file, readFileSync(toWinPath(file), 'utf8').split(/\r?\n/));
+      cache.set(file, readFileSync(toReadablePath(file), 'utf8').split(/\r?\n/));
     } catch {
       cache.set(file, null);
     }
