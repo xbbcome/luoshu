@@ -7,7 +7,7 @@
  */
 import { existsSync, readFileSync, unlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import type { CallEdge, Symbol } from '@luoshu/core';
+import type { CallEdge, Symbol, UnresolvedCall } from '@luoshu/core';
 import {
   runEmitBitcode,
   runLlvmLink,
@@ -16,9 +16,15 @@ import {
 } from '@luoshu/clang';
 import { spawn } from 'node:child_process';
 
-interface BridgeEdge {
+export interface BridgeEdge {
   caller: string; // LLVM 函数名（Itanium mangled）
   callee: string;
+}
+
+/** SVF 分析结果：边 + 桥接侧未能落成边的调用点（C-01） */
+export interface SvfAnalysisResult {
+  edges: CallEdge[];
+  unresolvedCalls: UnresolvedCall[];
 }
 
 const SVF_DIR = resolve(import.meta.dirname, '..', '..', '..', '.dev', 'svf');
@@ -51,7 +57,7 @@ export async function runSvfAnalysis(
   entries: ResolvedCommand[],
   config: ClangConfig,
   symbols: Record<string, Symbol>,
-): Promise<CallEdge[]> {
+): Promise<SvfAnalysisResult> {
   // 1. 生成 bitcode
   const bcPaths: string[] = [];
   for (let i = 0; i < entries.length; i++) {
@@ -77,30 +83,79 @@ export async function runSvfAnalysis(
   return mapEdges(edges, symbols);
 }
 
-function mapEdges(raw: BridgeEdge[], symbols: Record<string, Symbol>): CallEdge[] {
+/**
+ * 把桥接边映射为 CodeGraph 的 CallEdge，并把映射失败/歧义的调用点记入
+ * unresolvedCalls（C-01：不静默丢弃）。
+ */
+export function mapEdges(raw: BridgeEdge[], symbols: Record<string, Symbol>): SvfAnalysisResult {
   const byMangled = new Map<string, string>();
-  const byName = new Map<string, string>();
+  const byName = new Map<string, string[]>();
   for (const [usr, sym] of Object.entries(symbols)) {
     if (sym.mangledName) byMangled.set(sym.mangledName, usr);
-    if (!byName.has(sym.name)) byName.set(sym.name, usr);
+    const arr = byName.get(sym.name) ?? [];
+    arr.push(usr);
+    byName.set(sym.name, arr);
   }
-  const resolveUsr = (n: string): string | undefined => {
+  const resolveUsr = (n: string): { usr?: string; ambiguous?: boolean } => {
     const stripped = n.replace(/\.\d+$/, ''); // 内部链接函数后缀
-    return byMangled.get(n) ?? byMangled.get(stripped) ?? byName.get(n);
+    const mangled = byMangled.get(n) ?? byMangled.get(stripped);
+    if (mangled) return { usr: mangled };
+    const named = byName.get(n) ?? byName.get(stripped);
+    if (!named || named.length === 0) return {};
+    if (named.length > 1) return { ambiguous: true };
+    return { usr: named[0] };
   };
   const out: CallEdge[] = [];
+  const unresolvedCalls: UnresolvedCall[] = [];
   for (const e of raw) {
     const caller = resolveUsr(e.caller);
     const callee = resolveUsr(e.callee);
-    if (!caller || !callee || caller === callee) continue;
+    if (caller.ambiguous || callee.ambiguous) {
+      unresolvedCalls.push({
+        siteFile: '',
+        siteLine: 0,
+        siteCol: 0,
+        callerUsr: caller.usr,
+        calleeRaw: `${e.caller} -> ${e.callee}`,
+        reason: 'ambiguous-name',
+        confidence: 'low',
+      });
+      continue;
+    }
+    if (!caller.usr) {
+      // 调用方不在本图谱（跨 TU 不可见/系统函数）
+      unresolvedCalls.push({
+        siteFile: '',
+        siteLine: 0,
+        siteCol: 0,
+        calleeRaw: `${e.caller} -> ${e.callee}`,
+        reason: 'cross-tu-unavailable',
+        confidence: 'low',
+      });
+      continue;
+    }
+    if (!callee.usr) {
+      unresolvedCalls.push({
+        siteFile: '',
+        siteLine: 0,
+        siteCol: 0,
+        callerUsr: caller.usr,
+        calleeRaw: e.callee,
+        reason: 'svf-unmatched',
+        confidence: 'low',
+      });
+      continue;
+    }
+    if (caller.usr === callee.usr) continue;
     out.push({
-      callerUsr: caller,
-      calleeUsr: callee,
+      callerUsr: caller.usr,
+      calleeUsr: callee.usr,
       kind: 'indirect-svf',
       callSite: { file: '', line: 0, col: 0 },
+      confidence: 'low',
     });
   }
-  return out;
+  return { edges: out, unresolvedCalls };
 }
 
 function runBridge(bridge: string, bcPath: string, outPath: string, extapi: string): Promise<string> {

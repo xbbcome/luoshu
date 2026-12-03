@@ -4,6 +4,7 @@ import { loadGraph } from './commands/load.js';
 import { runIndex } from './commands/index-cmd.js';
 import { runQuery } from './commands/query-cmd.js';
 import { runToolchain } from './commands/toolchain-cmd.js';
+import { errorPayload, writeJson } from './commands/json-format.js';
 
 export interface CmdContext {
   projectRoot: string;
@@ -33,6 +34,10 @@ function usage(): string {
   luoshu toolchain
       检查 clang/llvm/svf 工具链是否可用。
 
+所有查询命令（symbols/callees/callers/chain/reach/stats）支持：
+  --json     stdout 输出一个 JSON 对象（schema_version=1）
+  --ndjson   stdout 每行一个 JSON 对象
+
 <function> 可为函数名、全限定名或 USR。
 `;
 }
@@ -57,9 +62,16 @@ export async function main(argv: string[]): Promise<number> {
     case undefined:
       process.stdout.write(usage());
       return 0;
-    default:
-      process.stderr.write(`未知命令: ${cmd}\n\n${usage()}`);
+    default: {
+      const message = `未知命令: ${cmd ?? ''}`;
+      if (rest.includes('--json') || rest.includes('--ndjson')) {
+        writeJson(errorPayload(cmd ?? 'unknown', 'usage_error', message));
+        process.stderr.write(`错误: ${message}\n`);
+      } else {
+        process.stderr.write(`${message}\n\n${usage()}`);
+      }
       return 2;
+    }
   }
 }
 
@@ -77,13 +89,20 @@ export function parseProjectArg(args: string[]): { projectRoot: string; rest: st
   return { projectRoot: resolve(projectRoot), rest };
 }
 
+/** 不带值的布尔 flag（R-02：避免 --json/--ndjson 吞掉后面的位置参数） */
+const BOOLEAN_FLAGS = new Set(['json', 'ndjson', 'system', 'same-tu', 'svf', 'headers']);
+
 export function parseFlags(args: string[]): Map<string, string[]> {
   const flags = new Map<string, string[]>();
   for (let i = 0; i < args.length; i++) {
     const a = args[i];
     if (a.startsWith('--')) {
       const key = a.slice(2);
-      const val = args[i + 1] && !args[i + 1].startsWith('--') ? args[++i] : 'true';
+      const val = BOOLEAN_FLAGS.has(key)
+        ? 'true'
+        : args[i + 1] && !args[i + 1].startsWith('--')
+          ? args[++i]
+          : 'true';
       push(flags, key, val);
     }
   }

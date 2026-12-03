@@ -93,6 +93,47 @@ static Edge *new_edge(void) {
     return e;
 }
 
+/* ---------------- 未解析调用点（C-01） ---------------- */
+typedef struct {
+    char *siteFile, *callerUsr, *calleeRaw, *reason, *tuFile;
+    unsigned siteLine, siteCol;
+} Unresolved;
+
+static Unresolved *unresolveds = NULL;
+static size_t nunresolveds = 0, cunresolveds = 0;
+
+static Unresolved *new_unresolved(void) {
+    if (nunresolveds == cunresolveds) {
+        cunresolveds = cunresolveds ? cunresolveds * 2 : 256;
+        unresolveds = realloc(unresolveds, cunresolveds * sizeof(Unresolved));
+    }
+    Unresolved *u = &unresolveds[nunresolveds++];
+    memset(u, 0, sizeof(Unresolved));
+    return u;
+}
+
+/* ---------------- 实参↔形参绑定（C-02） ---------------- */
+typedef struct {
+    char *callerUsr, *calleeUsr, *callFile, *formalUsr;
+    char argExpr[160];
+    char *mapping; /* positional | vararg | default | indirect */
+    unsigned callLine, callCol, argIndex, formalIndex;
+    int hasFormal;
+} Binding;
+
+static Binding *bindings = NULL;
+static size_t nbindings = 0, cbindings = 0;
+
+static Binding *new_binding(void) {
+    if (nbindings == cbindings) {
+        cbindings = cbindings ? cbindings * 2 : 256;
+        bindings = realloc(bindings, cbindings * sizeof(Binding));
+    }
+    Binding *b = &bindings[nbindings++];
+    memset(b, 0, sizeof(Binding));
+    return b;
+}
+
 /* ---------------- 继承边 ---------------- */
 typedef struct {
     char *derivedUsr, *baseUsr, *access;
@@ -451,6 +492,251 @@ static int synthesize_external_sym(CXCursor c) {
     return 1;
 }
 
+/* ---------------- C-01/C-02 辅助 ---------------- */
+static CXTranslationUnit g_tu = NULL;
+static char *g_tu_file = NULL;
+
+/* 符号的作用域父：函数成员(Parameter/LocalVariable)→函数；类成员→类。 */
+static char *scope_parent_usr(CXCursor c) {
+    CXCursor p = clang_getCursorSemanticParent(c);
+    if (clang_Cursor_isNull(p)) return NULL;
+    enum CXCursorKind pk = clang_getCursorKind(p);
+    if (is_function_kind(pk)) return usr_of(p);
+    if (pk == CXCursor_StructDecl || pk == CXCursor_ClassDecl || pk == CXCursor_UnionDecl)
+        return usr_of(p);
+    /* 函数指针 typedef 里的形参：作用域父是 typedef 本身 */
+    if (pk == CXCursor_TypedefDecl) return usr_of(p);
+    /* 函数模板里的形参：作用域父是 FunctionTemplateDecl */
+    if (pk == CXCursor_FunctionTemplate) return usr_of(p);
+    /* 语义父是 TU 的形参（函数类型 typedef 成员）：退回词法父 */
+    if (pk == CXCursor_TranslationUnit) {
+        CXCursor lp = clang_getCursorLexicalParent(c);
+        enum CXCursorKind lk = clang_getCursorKind(lp);
+        if (lk == CXCursor_TypedefDecl || is_function_kind(lk)) return usr_of(lp);
+    }
+    return NULL;
+}
+
+/* 声明的作用域父：优先类成员，其次命名空间（与 ast-parse 侧同一口径）。 */
+static char *decl_parent_usr(CXCursor c) {
+    char *p = parent_usr_of(c);
+    if (p) return p;
+    CXCursor sp = clang_getCursorSemanticParent(c);
+    if (!clang_Cursor_isNull(sp) && clang_getCursorKind(sp) == CXCursor_Namespace)
+        return usr_of(sp);
+    return NULL;
+}
+
+/* 从 TU 源码取实参表达式文本（压缩空白、截断 120 字符）。 */
+static void arg_text(CXCursor arg, char *out, size_t cap) {
+    out[0] = '\0';
+    if (!g_tu) {
+        snprintf(out, cap, "<arg>");
+        return;
+    }
+    CXSourceRange r = clang_getCursorExtent(arg);
+    CXFile sf = NULL, ef = NULL;
+    unsigned so = 0, eo = 0;
+    clang_getExpansionLocation(clang_getRangeStart(r), &sf, NULL, NULL, &so);
+    clang_getExpansionLocation(clang_getRangeEnd(r), &ef, NULL, NULL, &eo);
+    if (!sf || sf != ef) {
+        snprintf(out, cap, "<arg>");
+        return;
+    }
+    size_t n = 0;
+    const char *content = clang_getFileContents(g_tu, sf, &n);
+    if (!content || eo > n || so >= eo) {
+        snprintf(out, cap, "<arg>");
+        return;
+    }
+    size_t o = 0;
+    int last_space = 0;
+    for (unsigned i = so; i < eo && o + 1 < cap; i++) {
+        unsigned char ch = (unsigned char)content[i];
+        if (ch == '\n' || ch == '\r' || ch == '\t' || ch == ' ') {
+            if (!last_space && o > 0) {
+                out[o++] = ' ';
+                last_space = 1;
+            }
+            continue;
+        }
+        out[o++] = (char)ch;
+        last_space = 0;
+    }
+    out[o] = '\0';
+    if (o == 0) snprintf(out, cap, "<arg>");
+}
+
+typedef struct {
+    CXCursor first;
+    int found;
+} FirstChild;
+
+static enum CXChildVisitResult first_child_cb(CXCursor c, CXCursor parent, CXClientData d) {
+    (void)parent;
+    FirstChild *fc = (FirstChild *)d;
+    fc->first = c;
+    fc->found = 1;
+    return CXChildVisit_Break;
+}
+
+/* 构造调用：在类声明子节点里找参数个数匹配的构造函数。 */
+typedef struct {
+    int want;
+    char *usr;
+    CXCursor cursor;
+    int found;
+} CtorPick;
+
+static enum CXChildVisitResult ctor_cb(CXCursor c, CXCursor parent, CXClientData d) {
+    (void)parent;
+    CtorPick *p = (CtorPick *)d;
+    if (clang_getCursorKind(c) != CXCursor_Constructor) return CXChildVisit_Recurse;
+    int n = clang_Cursor_getNumArguments(c);
+    if (!p->found) {
+        p->usr = usr_of(c);
+        p->cursor = c;
+        p->found = 1;
+    }
+    if (p->want >= 0 && n == p->want) {
+        free(p->usr);
+        p->usr = usr_of(c);
+        p->cursor = c;
+        return CXChildVisit_Break;
+    }
+    return CXChildVisit_Recurse;
+}
+
+static int pick_constructor(CXCursor cls, CXCursor call, char **outUsr, CXCursor *outCursor) {
+    CtorPick p;
+    memset(&p, 0, sizeof(p));
+    p.want = clang_Cursor_getNumArguments(call);
+    clang_visitChildren(cls, ctor_cb, &p);
+    if (!p.found) return 0;
+    *outUsr = p.usr;
+    *outCursor = p.cursor;
+    return 1;
+}
+
+/* 剥掉 Paren/隐式转换/未暴露表达式，拿到真正的被调表达式（分类用）。 */
+static CXCursor unwrap_expr(CXCursor c) {
+    for (int i = 0; i < 8; i++) {
+        enum CXCursorKind k = clang_getCursorKind(c);
+        if (k != CXCursor_UnexposedExpr && k != CXCursor_ParenExpr &&
+            k != CXCursor_CStyleCastExpr)
+            break;
+        FirstChild fc;
+        fc.found = 0;
+        clang_visitChildren(c, first_child_cb, &fc);
+        if (!fc.found) break;
+        c = fc.first;
+    }
+    return c;
+}
+
+/* 间接调用原因分类：按被调表达式的形态归类（C-01 六类之一）。 */
+static const char *classify_indirect(CXCursor call, char **raw) {
+    FirstChild fc;
+    fc.found = 0;
+    clang_visitChildren(call, first_child_cb, &fc);
+    if (!fc.found) {
+        *raw = strdup("<indirect>");
+        return "ambiguous-name";
+    }
+    CXCursor child = unwrap_expr(fc.first);
+    enum CXCursorKind ck = clang_getCursorKind(child);
+    char *sp = xstr(clang_getCursorSpelling(child));
+    if (sp[0]) {
+        *raw = sp;
+    } else {
+        free(sp);
+        *raw = strdup(qualified_name(child));
+    }
+    switch (ck) {
+        case CXCursor_ArraySubscriptExpr:
+            return "array-of-fnptr";
+        case CXCursor_MemberRefExpr:
+        case CXCursor_FieldDecl:
+            return "ptr-field";
+        case CXCursor_DeclRefExpr: {
+            CXCursor ref = clang_getCursorReferenced(child);
+            enum CXCursorKind rk = clang_getCursorKind(ref);
+            if (rk == CXCursor_ParmDecl || rk == CXCursor_VarDecl) return "ptr-field";
+            return "ambiguous-name";
+        }
+        default:
+            return "ambiguous-name";
+    }
+}
+
+static void record_unresolved(const char *callerUsr, const char *calleeRaw,
+                              const char *reason, char *file, unsigned line, unsigned col) {
+    Unresolved *u = new_unresolved();
+    u->siteFile = strdup(file);
+    u->siteLine = line;
+    u->siteCol = col;
+    u->callerUsr = callerUsr ? strdup(callerUsr) : NULL;
+    u->calleeRaw = calleeRaw ? strdup(calleeRaw) : NULL;
+    u->reason = strdup(reason);
+    u->tuFile = strdup(g_tu_file ? g_tu_file : file);
+}
+
+/* 记录某次调用的实参↔形参绑定；形参含默认值/可变参数时补位。 */
+static void record_bindings(const char *caller, const char *callee, CXCursor calleeCursor,
+                            CXCursor callExpr, char *file, unsigned line, unsigned col) {
+    if (clang_Cursor_isNull(calleeCursor)) return;
+    int ncallargs = clang_Cursor_getNumArguments(callExpr);
+    int nparams = clang_Cursor_getNumArguments(calleeCursor);
+    if (ncallargs <= 0 || nparams == 0) return;
+    char *typeSp = xstr(clang_getTypeSpelling(clang_getCursorType(calleeCursor)));
+    int variadic = typeSp && strstr(typeSp, "...") != NULL;
+    free(typeSp);
+    for (int i = 0; i < ncallargs; i++) {
+        CXCursor arg = clang_Cursor_getArgument(callExpr, i);
+        if (clang_Cursor_isNull(arg)) continue;
+        Binding *b = new_binding();
+        b->callerUsr = strdup(caller);
+        b->calleeUsr = strdup(callee);
+        b->callFile = strdup(file);
+        b->callLine = line;
+        b->callCol = col;
+        b->argIndex = (unsigned)i;
+        arg_text(arg, b->argExpr, sizeof(b->argExpr));
+        if (nparams > 0 && i < nparams) {
+            CXCursor formal = clang_Cursor_getArgument(calleeCursor, i);
+            if (!clang_Cursor_isNull(formal)) {
+                b->formalUsr = usr_of(formal);
+                b->hasFormal = 1;
+            }
+            b->formalIndex = (unsigned)i;
+            b->mapping = strdup("positional");
+        } else if (variadic) {
+            b->mapping = strdup("vararg");
+        } else {
+            b->mapping = strdup("positional");
+        }
+    }
+    /* 未传的形参：默认参数（仅当本次至少传了一个实参，避免无实参调用刷屏） */
+    if (ncallargs > 0 && nparams > 0) {
+        for (int i = ncallargs; i < nparams; i++) {
+            CXCursor formal = clang_Cursor_getArgument(calleeCursor, i);
+            if (clang_Cursor_isNull(formal)) continue;
+            Binding *b = new_binding();
+            b->callerUsr = strdup(caller);
+            b->calleeUsr = strdup(callee);
+            b->callFile = strdup(file);
+            b->callLine = line;
+            b->callCol = col;
+            b->argIndex = (unsigned)i;
+            b->formalUsr = usr_of(formal);
+            b->hasFormal = 1;
+            b->formalIndex = (unsigned)i;
+            b->mapping = strdup("default");
+            snprintf(b->argExpr, sizeof(b->argExpr), "<default>");
+        }
+    }
+}
+
 /* ---------------- CHA ---------------- */
 static int in_set(StrVec *set, const char *usr) {
     for (size_t i = 0; i < set->len; i++)
@@ -547,11 +833,18 @@ static enum CXChildVisitResult visitor(CXCursor c, CXCursor parent, CXClientData
             return CXChildVisit_Recurse;
         }
 
-        /* 文件作用域变量：VarDecl 且语义父是 TU/namespace，跳过局部变量 */
+        /* VarDecl：文件作用域→Variable；函数作用域→LocalVariable（C-02 作用域归属）；其它跳过 */
+        const char *kindOverride = NULL;
+        char *scopeParent = NULL;
         if (k == CXCursor_VarDecl) {
             CXCursor p = clang_getCursorSemanticParent(c);
             enum CXCursorKind pk = clang_getCursorKind(p);
-            if (pk != CXCursor_TranslationUnit && pk != CXCursor_Namespace) {
+            if (is_function_kind(pk)) {
+                kindOverride = "LocalVariable";
+                scopeParent = usr_of(p);
+            } else if (pk == CXCursor_TranslationUnit || pk == CXCursor_Namespace) {
+                if (pk == CXCursor_Namespace) scopeParent = usr_of(p);
+            } else {
                 free(file);
                 return CXChildVisit_Recurse;
             }
@@ -568,7 +861,7 @@ static enum CXChildVisitResult visitor(CXCursor c, CXCursor parent, CXClientData
         s->usr = usr_of(c);
         s->name = nm;
         s->qualifiedName = qualified_name(c);
-        s->kind = strdup(kind_str(k));
+        s->kind = strdup(kindOverride ? kindOverride : kind_str(k));
         s->file = file; /* 接管所有权 */
         s->line = line;
         s->col = col;
@@ -594,8 +887,11 @@ static enum CXChildVisitResult visitor(CXCursor c, CXCursor parent, CXClientData
             s->isPureVirtual = clang_CXXMethod_isPureVirtual(c) != 0;
             s->isStaticMethod = clang_CXXMethod_isStatic(c) != 0;
         }
-        if (is_function_kind(k) || k == CXCursor_FieldDecl || k == CXCursor_ParmDecl)
-            s->parentUsr = parent_usr_of(c);
+        if (scopeParent) {
+            s->parentUsr = scopeParent; /* 接管所有权 */
+        } else if (is_function_kind(k) || k == CXCursor_FieldDecl || k == CXCursor_ParmDecl) {
+            s->parentUsr = k == CXCursor_ParmDecl ? scope_parent_usr(c) : decl_parent_usr(c);
+        }
         if (is_function_kind(k)) {
             size_t sn = strlen(s->name) + (s->typeText ? strlen(s->typeText) : 0) + 2;
             s->signature = malloc(sn);
@@ -631,12 +927,42 @@ static enum CXChildVisitResult visitor(CXCursor c, CXCursor parent, CXClientData
 
         CXCursor callee = clang_getCursorReferenced(c);
         if (clang_Cursor_isNull(callee)) {
-            /* 间接调用（函数指针）：留给 SVF */
+            /* C++ new 表达式：被调构造函数从类型声明里找 */
+            if (k == CXCursor_CXXNewExpr) {
+                CXType pt = clang_getPointeeType(clang_getCursorType(c));
+                CXCursor typeDecl = clang_getTypeDeclaration(pt);
+                char *ctorUsr = NULL;
+                CXCursor ctorCur = clang_getNullCursor();
+                if (!clang_Cursor_isNull(typeDecl) &&
+                    pick_constructor(typeDecl, c, &ctorUsr, &ctorCur)) {
+                    Edge *e = new_edge();
+                    e->callerUsr = strdup(caller);
+                    e->calleeUsr = ctorUsr;
+                    e->kind = strdup("direct");
+                    e->file = strdup(file);
+                    e->line = line;
+                    e->col = col;
+                    record_bindings(caller, ctorUsr, ctorCur, c, file, line, col);
+                    free(ctorUsr);
+                    free(file);
+                    return CXChildVisit_Recurse;
+                }
+            }
+            /* 间接调用（函数指针）：记录未解析点，目标交给 SVF（C-01） */
+            char *raw = NULL;
+            const char *reason = classify_indirect(c, &raw);
+            record_unresolved(caller, raw, reason, file, line, col);
+            free(raw);
             free(file);
             return CXChildVisit_Recurse;
         }
         enum CXCursorKind ck = clang_getCursorKind(callee);
         if (!is_function_kind(ck)) {
+            /* 被引用的是变量/参数/字段（经函数指针的调用）：按间接调用归类 */
+            char *raw = NULL;
+            const char *reason = classify_indirect(c, &raw);
+            record_unresolved(caller, raw, reason, file, line, col);
+            free(raw);
             free(file);
             return CXChildVisit_Recurse;
         }
@@ -682,6 +1008,7 @@ static enum CXChildVisitResult visitor(CXCursor c, CXCursor parent, CXClientData
             e->line = line;
             e->col = col;
         }
+        record_bindings(caller, calleeusr, callee, c, file, line, col);
         free(calleeusr);
         free(file);
         return CXChildVisit_Recurse;
@@ -741,8 +1068,50 @@ static void emit_edge(const Edge *e) {
     printf("\"callerUsr\":"); json_escape(e->callerUsr);
     printf(",\"calleeUsr\":"); json_escape(e->calleeUsr);
     printf(",\"kind\":"); json_escape(e->kind);
+    const char *conf = strcmp(e->kind, "direct") == 0 ? "high"
+                       : strcmp(e->kind, "virtual-cha") == 0 ? "medium"
+                                                             : "low";
+    printf(",\"confidence\":\"%s\"", conf);
     printf(",\"callSite\":{\"file\":"); json_escape(e->file);
     printf(",\"line\":%u,\"col\":%u}", e->line, e->col);
+    putchar('}');
+}
+
+static void emit_unresolved(const Unresolved *u) {
+    putchar('{');
+    printf("\"siteFile\":"); json_escape(u->siteFile);
+    printf(",\"siteLine\":%u,\"siteCol\":%u", u->siteLine, u->siteCol);
+    if (u->callerUsr) {
+        printf(",\"callerUsr\":");
+        json_escape(u->callerUsr);
+    }
+    if (u->calleeRaw) {
+        printf(",\"calleeRaw\":");
+        json_escape(u->calleeRaw);
+    }
+    printf(",\"reason\":"); json_escape(u->reason);
+    if (u->tuFile) {
+        printf(",\"tuFile\":");
+        json_escape(u->tuFile);
+    }
+    printf(",\"confidence\":\"none\"");
+    putchar('}');
+}
+
+static void emit_binding(const Binding *b) {
+    putchar('{');
+    printf("\"callerUsr\":"); json_escape(b->callerUsr);
+    printf(",\"calleeUsr\":"); json_escape(b->calleeUsr);
+    printf(",\"callSite\":{\"file\":"); json_escape(b->callFile);
+    printf(",\"line\":%u,\"col\":%u}", b->callLine, b->callCol);
+    printf(",\"argIndex\":%u", b->argIndex);
+    printf(",\"argExpr\":"); json_escape(b->argExpr);
+    if (b->hasFormal) {
+        printf(",\"formalUsr\":");
+        json_escape(b->formalUsr);
+    }
+    printf(",\"formalIndex\":%u", b->formalIndex);
+    printf(",\"mapping\":"); json_escape(b->mapping);
     putchar('}');
 }
 
@@ -823,6 +1192,15 @@ int main(int argc, char **argv) {
     }
 
     CXCursor root = clang_getTranslationUnitCursor(tu);
+    g_tu = tu;
+    {
+        char rp2[PATH_MAX];
+        if (realpath(source, rp2)) {
+            g_tu_file = strdup(rp2);
+        } else {
+            g_tu_file = strdup(source);
+        }
+    }
     VisitorData vd;
     vd.pass = 1;
     clang_visitChildren(root, visitor, &vd);
@@ -843,6 +1221,16 @@ int main(int argc, char **argv) {
     for (size_t i = 0; i < ninherits; i++) {
         if (i) putchar(',');
         emit_inherit(&inherits[i]);
+    }
+    printf("],\"unresolvedCalls\":[");
+    for (size_t i = 0; i < nunresolveds; i++) {
+        if (i) putchar(',');
+        emit_unresolved(&unresolveds[i]);
+    }
+    printf("],\"paramBindings\":[");
+    for (size_t i = 0; i < nbindings; i++) {
+        if (i) putchar(',');
+        emit_binding(&bindings[i]);
     }
     printf("]}\n");
 

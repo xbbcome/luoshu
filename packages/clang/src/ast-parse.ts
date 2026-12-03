@@ -13,12 +13,26 @@
  * - 间接调用：inner[0] 的 DeclRefExpr 其 referencedDecl 为 VarDecl/ParmVarDecl/FieldDecl。
  */
 import { readFileSync } from 'node:fs';
-import type { CallEdge, InheritEdge, Linkage, Symbol, SymbolKind } from '@luoshu/core';
+import type {
+  CallEdge,
+  InheritEdge,
+  Linkage,
+  ParamBinding,
+  ParamMapping,
+  Symbol,
+  SymbolKind,
+  UnresolvedCall,
+  UnresolvedReason,
+} from '@luoshu/core';
 
 export interface PartialIndex {
   symbols: Symbol[];
   callEdges: CallEdge[];
   inheritEdges: InheritEdge[];
+  /** C-01：未解析调用点（AST 侧可分类的间接调用/歧义调用） */
+  unresolvedCalls: UnresolvedCall[];
+  /** C-02：直接调用点的实参↔形参绑定 */
+  paramBindings: ParamBinding[];
 }
 
 interface RawLoc {
@@ -70,24 +84,35 @@ interface ClassInfo {
   qualifiedName: string;
 }
 
-/** 按字节偏移算行列（读文件建行索引） */
+/** 按字节偏移算行列（clang AST JSON 的 offset 是字节偏移，必须按字节建索引/切片） */
 class LineIndex {
   private cache = new Map<string, number[] | null>();
+  private buffers = new Map<string, Buffer | null>();
   /** 返回各行起始字节偏移（第 i 项 = 第 i+1 行起始偏移） */
   private indexOf(file: string): number[] | null {
     if (this.cache.has(file)) return this.cache.get(file)!;
     let starts: number[] | null = null;
-    try {
-      const text = readFileSync(file, 'utf8');
+    const buf = this.bufferOf(file);
+    if (buf !== null) {
       starts = [0];
-      for (let i = 0; i < text.length; i++) {
-        if (text.charCodeAt(i) === 10) starts.push(i + 1);
+      for (let i = 0; i < buf.length; i++) {
+        if (buf[i] === 10) starts.push(i + 1);
       }
-    } catch {
-      starts = null;
     }
     this.cache.set(file, starts);
     return starts;
+  }
+  /** 文件源码字节缓存（实参表达式文本用；非 ASCII 注释/字符串下字节偏移≠字符偏移） */
+  private bufferOf(file: string): Buffer | null {
+    if (this.buffers.has(file)) return this.buffers.get(file)!;
+    let buf: Buffer | null = null;
+    try {
+      buf = readFileSync(file);
+    } catch {
+      buf = null;
+    }
+    this.buffers.set(file, buf);
+    return buf;
   }
   lineCol(file: string, offset: number | undefined): { line: number; col: number } {
     if (offset === undefined) return { line: 1, col: 1 };
@@ -102,6 +127,13 @@ class LineIndex {
     }
     return { line: lo + 1, col: offset - starts[lo] + 1 };
   }
+  /** 按节点 range（字节偏移）截取源码文本 */
+  slice(file: string, begin?: number, end?: number): string | undefined {
+    if (begin === undefined || end === undefined || end <= begin) return undefined;
+    const buf = this.bufferOf(file);
+    if (buf === null) return undefined;
+    return buf.subarray(begin, end).toString('utf8');
+  }
 }
 
 class Parser {
@@ -109,11 +141,14 @@ class Parser {
   private currentFile: string;
   private currentLine = 1;
   private nsStack: string[] = [];
+  private nsUsrStack: Array<string | undefined> = [];
   private classStack: ClassInfo[] = [];
   private inAnonNs = 0;
   private symbols: Symbol[] = [];
   private callEdges: CallEdge[] = [];
   private inheritEdges: InheritEdge[] = [];
+  private unresolvedCalls: UnresolvedCall[] = [];
+  private paramBindings: ParamBinding[] = [];
   private idToKey = new Map<string, string>();
   private idToSym = new Map<string, Symbol>();
   private classByQualified = new Map<string, string>();
@@ -133,7 +168,13 @@ class Parser {
     this.currentFile = this.tuFile;
     this.currentLine = 1;
     this.collectEdges(root, null);
-    return { symbols: this.symbols, callEdges: this.callEdges, inheritEdges: this.inheritEdges };
+    return {
+      symbols: this.symbols,
+      callEdges: this.callEdges,
+      inheritEdges: this.inheritEdges,
+      unresolvedCalls: this.unresolvedCalls,
+      paramBindings: this.paramBindings,
+    };
   }
 
   // ---- 位置解析（处理 file/line 增量编码） ----
@@ -278,7 +319,13 @@ class Parser {
         if (!node.name || node.name === '') this.inAnonNs++;
         this.nsStack.push(node.name ?? '');
         if (!inSystem && node.name) {
-          this.addSymbol(node, 'Namespace', loc);
+          const nsKey = this.addSymbol(node, 'Namespace', loc, {
+            parentUsr: this.nsUsrStack[this.nsUsrStack.length - 1],
+          });
+          this.nsUsrStack.push(nsKey);
+          childParentUsr = nsKey;
+        } else {
+          this.nsUsrStack.push(undefined);
         }
         break;
       }
@@ -289,7 +336,9 @@ class Parser {
           const tag = node.tagUsed;
           const sk: SymbolKind = tag === 'struct' ? 'Struct' : tag === 'union' ? 'Union' : 'Class';
           if (!inSystem) {
-            const key = this.addSymbol(node, sk, loc);
+            const key = this.addSymbol(node, sk, loc, {
+              parentUsr: this.nsUsrStack[this.nsUsrStack.length - 1],
+            });
             const qname = this.symbols[this.symbols.length - 1].qualifiedName;
             const info: ClassInfo = { key, name: node.name, qualifiedName: qname };
             this.classByQualified.set(qname, key);
@@ -327,7 +376,9 @@ class Parser {
           : kind === 'CXXMethodDecl' || kind === 'CXXConversionDecl' ? 'Method'
           : 'Function';
         if (!inSystem) {
-          const parent = this.classStack.length ? this.classStack[this.classStack.length - 1].key : undefined;
+          const parent = this.classStack.length
+            ? this.classStack[this.classStack.length - 1].key
+            : this.nsUsrStack[this.nsUsrStack.length - 1];
           const key = this.addSymbol(node, sk, loc, {
             parentUsr: parent,
             isVirtual: this.isVirtualMethod(node),
@@ -340,28 +391,39 @@ class Parser {
         break;
       }
       case 'VarDecl': {
-        // 仅文件作用域变量（类成员是 FieldDecl，局部变量暂不索引）
-        const atFileScope = this.classStack.length === 0 && parentUsr === null;
-        if (!inSystem && atFileScope && !this.isInFunction()) {
-          this.addSymbol(node, 'Variable', loc, { isConst: node.storageClass === 'const' });
+        // 文件作用域变量（类成员是 FieldDecl）；函数体内的 VarDecl 记为 LocalVariable 并挂到所属函数
+        if (!inSystem) {
+          const parentSym = parentUsr ? this.idToSym.get(parentUsr) : undefined;
+          if (parentSym && isFunctionSym(parentSym)) {
+            const name = node.name ?? '<anon>';
+            const usr = `${parentUsr}#${name}@${loc.file}:${loc.line}:${loc.col}`;
+            this.addSymbol(node, 'LocalVariable', loc, {
+              usr,
+              parentUsr: parentUsr ?? undefined,
+              isConst: node.storageClass === 'const',
+            });
+          } else if (this.classStack.length === 0 && !parentSym) {
+            this.addSymbol(node, 'Variable', loc, {
+              parentUsr: this.nsUsrStack[this.nsUsrStack.length - 1],
+              isConst: node.storageClass === 'const',
+            });
+          }
         }
         break;
       }
       case 'FieldDecl': {
         const parent = this.classStack.length ? this.classStack[this.classStack.length - 1].key : undefined;
         if (!inSystem && parent) {
-          const qname = `${parent}::${node.name ?? ''}`;
-          this.addSymbol(node, 'Field', loc, {
-            usr: qname,
-            parentUsr: parent,
-            isConst: !!node.storageClass,
-          });
+          const name = node.name ?? '<anon>';
+          const qname = `${parent}::${name}`;
+          this.addSymbol(node, 'Field', loc, { usr: qname, parentUsr: parent, isConst: !!node.storageClass });
         }
         break;
       }
       case 'ParmVarDecl': {
         if (!inSystem && parentUsr) {
-          const qname = `${parentUsr}#${node.name ?? ''}`;
+          const name = node.name ?? '<anon>';
+          const qname = `${parentUsr}#${name}`;
           this.addSymbol(node, 'Parameter', loc, { usr: qname, parentUsr });
         }
         break;
@@ -400,6 +462,7 @@ class Parser {
       case 'NamespaceDecl':
         if (!node.name || node.name === '') this.inAnonNs--;
         this.nsStack.pop();
+        this.nsUsrStack.pop();
         break;
       case 'CXXRecordDecl':
       case 'ClassTemplateSpecializationDecl':
@@ -412,11 +475,6 @@ class Parser {
       default:
         break;
     }
-  }
-
-  private isInFunction(): boolean {
-    // 在 collectSymbols 中，函数作用域通过 parentUsr 传递判断（文件作用域时 parentUsr === null）
-    return false;
   }
 
   /** 方法是否虚：显式 virtual、pure，或带 override/final 属性（clang 对 override 不输出 virtual:true） */
@@ -469,7 +527,8 @@ class Parser {
         }
         break;
       }
-      case 'CXXConstructExpr': {
+      case 'CXXConstructExpr':
+      case 'CXXTemporaryObjectExpr': {
         if (callerUsr && !isSystemFile(loc.file)) {
           this.handleConstruct(node, callerUsr, loc);
         }
@@ -486,33 +545,81 @@ class Parser {
 
   private handleCall(node: RawNode, callerUsr: string, loc: { file: string; line: number; col: number }): void {
     const calleeExpr = this.unwrap(node.inner?.[0]);
-    if (!calleeExpr) return;
+    if (!calleeExpr) {
+      this.recordUnresolved(callerUsr, undefined, 'ambiguous-name', loc);
+      return;
+    }
     if (calleeExpr.kind === 'DeclRefExpr') {
       const ref = calleeExpr.referencedDecl;
-      if (!ref) return;
+      if (!ref) {
+        this.recordUnresolved(callerUsr, calleeExpr.name, 'ambiguous-name', loc);
+        return;
+      }
       if (FUNCTION_KINDS.has(ref.kind) || ref.kind === 'FunctionDecl') {
         const usr = this.calleeUsr(ref, loc);
-        if (usr) this.pushEdge(callerUsr, usr, 'direct', loc);
+        if (usr) {
+          this.pushEdge(callerUsr, usr, 'direct', loc);
+          this.recordBindings(callerUsr, usr, loc, (node.inner ?? []).slice(1));
+        } else {
+          this.recordUnresolved(callerUsr, ref.name, 'ambiguous-name', loc);
+        }
+      } else {
+        // 间接调用（函数指针变量/参数/字段）：AST 侧不产边，但显式记录为未解析点（C-01 不静默丢弃）
+        this.recordUnresolved(callerUsr, ref.name ?? calleeExpr.name, this.classifyIndirect(ref, calleeExpr), loc);
       }
-      // 否则为间接调用（函数指针），留给 SVF 解析，此处不产边
+      return;
     }
+    // 函数指针数组下标、结构体成员函数指针、取地址等复杂被调表达式
+    this.recordUnresolved(callerUsr, calleeExpr.name, this.classifyIndirect(undefined, calleeExpr), loc);
+  }
+
+  /** AST 侧可判定的未解析原因 */
+  private classifyIndirect(ref: RawNode | undefined, expr: RawNode | undefined): UnresolvedReason {
+    if (expr?.kind === 'ArraySubscriptExpr') return 'array-of-fnptr';
+    if (expr?.kind === 'MemberExpr') return 'ptr-field';
+    if (ref) {
+      if (ref.kind === 'FieldDecl') return 'ptr-field';
+      const qt = ref.type?.qualType ?? '';
+      if (qt.includes('...')) return 'vararg-fnptr';
+      if (ref.kind === 'VarDecl' || ref.kind === 'ParmVarDecl') return 'ptr-field';
+    }
+    return 'ambiguous-name';
   }
 
   private handleMemberCall(node: RawNode, callerUsr: string, loc: { file: string; line: number; col: number }): void {
     const member = node.inner?.[0];
-    if (!member || member.kind !== 'MemberExpr') return;
+    if (!member) {
+      this.recordUnresolved(callerUsr, undefined, 'ambiguous-name', loc);
+      return;
+    }
+    if (member.kind !== 'MemberExpr') {
+      this.recordUnresolved(callerUsr, member.name, this.classifyIndirect(undefined, member), loc);
+      return;
+    }
     const methodId = member.referencedMemberDecl;
-    if (!methodId) return;
+    if (!methodId) {
+      this.recordUnresolved(callerUsr, member.name, 'ptr-field', loc);
+      return;
+    }
     // referencedMemberDecl 是节点 id 字符串：id -> usr -> symbol
     const usr = this.idToKey.get(methodId);
     const methodSym = usr ? this.idToSym.get(usr) : undefined;
-    if (!methodSym) return;
+    if (!methodSym || !isFunctionSym(methodSym)) {
+      // 成员函数指针（非成员函数）：C-01 记为 ptr-field
+      this.recordUnresolved(callerUsr, member.name, 'ptr-field', loc);
+      return;
+    }
+    const args = (node.inner ?? []).slice(1);
     if (methodSym.isVirtual && methodSym.parentUsr) {
       // CHA：静态目标 + 所有 override
       const targets = this.chaTargets(methodSym);
-      for (const t of targets) this.pushEdge(callerUsr, t, 'virtual-cha', loc);
+      for (const t of targets) {
+        this.pushEdge(callerUsr, t, 'virtual-cha', loc);
+        this.recordBindings(callerUsr, t, loc, args);
+      }
     } else {
       this.pushEdge(callerUsr, methodSym.usr, 'direct', loc);
+      this.recordBindings(callerUsr, methodSym.usr, loc, args);
     }
   }
 
@@ -520,9 +627,100 @@ class Parser {
     // CXXConstructExpr 无 referencedDecl 字段：用 type.qualType 解析目标类，再按实参匹配构造函数
     const typeName = this.typeToClass(node.type?.qualType ?? node.type?.desugaredQualType ?? '');
     if (!typeName) return;
-    const argTypes = (node.inner ?? []).map((a) => this.typeToParam(a.type?.qualType ?? a.type?.desugaredQualType ?? ''));
+    const args = node.inner ?? [];
+    const argTypes = args.map((a) => this.typeToParam(a.type?.qualType ?? a.type?.desugaredQualType ?? ''));
     const ctor = this.findConstructor(typeName, argTypes);
-    if (ctor) this.pushEdge(callerUsr, ctor, 'direct', loc);
+    if (ctor) {
+      this.pushEdge(callerUsr, ctor, 'direct', loc);
+      this.recordBindings(callerUsr, ctor, loc, args);
+    } else {
+      this.recordUnresolved(callerUsr, typeName, 'ambiguous-name', loc);
+    }
+  }
+
+  /** 记录未解析调用点（C-01） */
+  private recordUnresolved(
+    callerUsr: string,
+    calleeRaw: string | undefined,
+    reason: UnresolvedReason,
+    loc: { file: string; line: number; col: number },
+  ): void {
+    this.unresolvedCalls.push({
+      siteFile: loc.file,
+      siteLine: loc.line,
+      siteCol: loc.col,
+      callerUsr,
+      calleeRaw,
+      reason,
+      tuFile: this.tuFile,
+      confidence: 'none',
+    });
+  }
+
+  /** 直接调用的目标形参表（按声明位置排序） */
+  private calleeParams(calleeUsr: string): Symbol[] {
+    const list: Symbol[] = [];
+    for (const sym of this.idToSym.values()) {
+      if (sym.kind === 'Parameter' && sym.parentUsr === calleeUsr) list.push(sym);
+    }
+    list.sort((a, b) => a.line - b.line || a.col - b.col);
+    return list;
+  }
+
+  /** 记录调用点的实参↔形参绑定（C-02；直接调用） */
+  private recordBindings(
+    callerUsr: string,
+    calleeUsr: string,
+    loc: { file: string; line: number; col: number },
+    args: RawNode[],
+  ): void {
+    const params = this.calleeParams(calleeUsr);
+    const callee = this.idToSym.get(calleeUsr);
+    const variadic = /\.\.\./.test(callee?.typeText ?? '');
+    const callSite = { file: loc.file, line: loc.line, col: loc.col };
+    for (let i = 0; i < args.length; i++) {
+      const formal = params[i];
+      const isDefault =
+        args[i]?.kind === 'CXXDefaultArgExpr' || args[i]?.kind === 'CXXDefaultInitExpr';
+      let mapping: ParamMapping = 'positional';
+      if (isDefault) mapping = 'default';
+      else if (!formal && variadic) mapping = 'vararg';
+      this.paramBindings.push({
+        callerUsr,
+        calleeUsr,
+        callSite,
+        argIndex: i,
+        argExpr: isDefault ? undefined : this.argText(loc.file, args[i]),
+        formalUsr: formal?.usr,
+        formalIndex: formal ? i : undefined,
+        mapping,
+      });
+    }
+    // 调用未提供的形参：C++ 默认参数（AST 已做缺省补全，这里记录可查询的默认映射）
+    for (let i = args.length; i < params.length; i++) {
+      if (args.length === 0) break;
+      this.paramBindings.push({
+        callerUsr,
+        calleeUsr,
+        callSite,
+        argIndex: i,
+        formalUsr: params[i].usr,
+        formalIndex: i,
+        mapping: 'default',
+      });
+    }
+  }
+
+  /** 实参源码文本（按 range 偏移截取，截断 120 字符） */
+  private argText(file: string, arg: RawNode): string | undefined {
+    const begin = arg.range?.begin?.offset;
+    const end = arg.range?.end?.offset;
+    // clang 的 range.end.offset 指向最后一个 token 的起点，需加上该 token 长度
+    const tokLen = arg.range?.end?.tokLen ?? 0;
+    const text = this.lines.slice(file, begin, end === undefined ? undefined : end + tokLen);
+    if (text === undefined) return undefined;
+    const trimmed = text.replace(/\s+/g, ' ').trim();
+    return trimmed.length > 120 ? `${trimmed.slice(0, 117)}...` : trimmed;
   }
 
   /** 去掉 class/struct/union 前缀、模板实参、指针引用与 cv 限定 */
@@ -636,6 +834,7 @@ class Parser {
       calleeUsr,
       kind,
       callSite: { file: loc.file, line: loc.line, col: loc.col },
+      confidence: kind === 'direct' ? 'high' : kind === 'virtual-cha' ? 'medium' : 'low',
     });
   }
 }

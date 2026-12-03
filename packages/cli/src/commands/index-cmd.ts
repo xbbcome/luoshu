@@ -1,6 +1,14 @@
 import { cpus } from 'node:os';
 import { resolve } from 'node:path';
-import type { CallEdge, CodeGraph, InheritEdge, Symbol, TranslationUnit } from '@luoshu/core';
+import type {
+  CallEdge,
+  CodeGraph,
+  InheritEdge,
+  ParamBinding,
+  Symbol,
+  TranslationUnit,
+  UnresolvedCall,
+} from '@luoshu/core';
 import {
   findCompileCommands,
   parseCompileCommands,
@@ -18,13 +26,15 @@ import {
   type ClangConfig,
 } from '@luoshu/clang';
 import { parseAstJson } from '@luoshu/clang';
-import { GraphStore, projectPaths } from '@luoshu/store';
+import { GraphStore, projectPaths, SCHEMA_VERSION } from '@luoshu/store';
 import { parseFlags, parseProjectArg } from '../main.js';
 
 interface Partial {
   symbols: Symbol[];
   callEdges: CallEdge[];
   inheritEdges: InheritEdge[];
+  unresolvedCalls?: UnresolvedCall[];
+  paramBindings?: ParamBinding[];
 }
 
 export async function runIndex(args: string[]): Promise<number> {
@@ -148,10 +158,21 @@ export async function runIndex(args: string[]): Promise<number> {
     try {
       const { runSvfAnalysis } = await import('@luoshu/svf');
       const svfEntries = entries.filter((e) => !e.headerTU);
-      const indirect = await runSvfAnalysis(svfEntries, config, graph.symbols);
-      for (const e of indirect) graph.callEdges.push(e);
+      const svf = await runSvfAnalysis(svfEntries, config, graph.symbols);
+      for (const e of svf.edges) graph.callEdges.push(e);
+      for (const u of svf.unresolvedCalls) graph.unresolvedCalls.push(u);
       graph.meta.edgeStats = computeEdgeStats(graph.callEdges);
       graph.meta.svfVersion = 'SVF (WPA Andersen)';
+      if (svf.unresolvedCalls.length > 0) {
+        const byReason: Record<string, number> = {};
+        for (const u of svf.unresolvedCalls) byReason[u.reason] = (byReason[u.reason] ?? 0) + 1;
+        const detail = Object.entries(byReason)
+          .map(([k, v]) => `${k}=${v}`)
+          .join(', ');
+        process.stderr.write(
+          `[index] SVF 未匹配调用点 ${svf.unresolvedCalls.length} 个（已写入 unresolved_calls：${detail}）\n`,
+        );
+      }
     } catch (e) {
       process.stderr.write(`[index] SVF 失败，跳过（仍保留 AST 结果）: ${(e as Error).message}\n`);
     }
@@ -182,6 +203,8 @@ function merge(
   const symbols: Record<string, Symbol> = {};
   const callEdges: CallEdge[] = [];
   const inheritEdges: InheritEdge[] = [];
+  const unresolvedCalls: UnresolvedCall[] = [];
+  const paramBindings: ParamBinding[] = [];
 
   for (const p of partials) {
     for (const s of p.symbols) {
@@ -195,6 +218,8 @@ function merge(
     }
     callEdges.push(...p.callEdges);
     inheritEdges.push(...p.inheritEdges);
+    unresolvedCalls.push(...(p.unresolvedCalls ?? []));
+    paramBindings.push(...(p.paramBindings ?? []));
   }
 
   // 去重调用边（相同 caller/callee/kind/callsite）
@@ -217,15 +242,38 @@ function merge(
     dedupInherit.push(e);
   }
 
+  // 去重未解析调用点（跨 TU 头文件重复解析：位置+原因+调用方+目标名相同）
+  const seenUnresolved = new Set<string>();
+  const dedupUnresolved: UnresolvedCall[] = [];
+  for (const u of unresolvedCalls) {
+    const k = `${u.siteFile}|${u.siteLine}|${u.siteCol}|${u.reason}|${u.callerUsr ?? ''}|${u.calleeRaw ?? ''}`;
+    if (seenUnresolved.has(k)) continue;
+    seenUnresolved.add(k);
+    dedupUnresolved.push(u);
+  }
+
+  // 去重参数绑定（同一调用点同一实参只保留一条）
+  const seenBindings = new Set<string>();
+  const dedupBindings: ParamBinding[] = [];
+  for (const b of paramBindings) {
+    const k = `${b.callerUsr}|${b.calleeUsr}|${b.callSite.file}:${b.callSite.line}:${b.callSite.col}|${b.argIndex}`;
+    if (seenBindings.has(k)) continue;
+    seenBindings.add(k);
+    dedupBindings.push(b);
+  }
+
   return {
     symbols,
     callEdges: dedupEdges,
     inheritEdges: dedupInherit,
+    unresolvedCalls: dedupUnresolved,
+    paramBindings: dedupBindings,
     translationUnits: tus,
     meta: {
       projectRoot,
       generatedAt: new Date().toISOString(),
       clangVersion,
+      schemaVersion: SCHEMA_VERSION,
       edgeStats: computeEdgeStats(dedupEdges),
       symbolStats: computeSymbolStats(symbols),
     },

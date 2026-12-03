@@ -5,9 +5,15 @@ import type {
   CallEdge,
   CodeGraph,
   InheritEdge,
+  ParamBinding,
   Symbol,
   TranslationUnit,
+  UnresolvedCall,
+  UnresolvedReason,
 } from '@luoshu/core';
+
+/** 当前 store 的 schema 版本（C-01/C-02 起为 2） */
+export const SCHEMA_VERSION = 2;
 
 /**
  * 图存储：SQLite 持久化。
@@ -87,11 +93,46 @@ CREATE TABLE call_edges (
   col           INTEGER NOT NULL,
   indirect_var  TEXT,
   indirect_value TEXT,
-  points_to_set TEXT
+  points_to_set TEXT,
+  confidence    TEXT NOT NULL DEFAULT 'none'
 );
 CREATE INDEX IF NOT EXISTS idx_call_edges_caller ON call_edges (caller_usr);
 CREATE INDEX IF NOT EXISTS idx_call_edges_callee ON call_edges (callee_usr);
 CREATE INDEX IF NOT EXISTS idx_call_edges_kind   ON call_edges (kind);
+
+DROP TABLE IF EXISTS unresolved_calls;
+CREATE TABLE unresolved_calls (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  site_file     TEXT NOT NULL,
+  site_line     INTEGER NOT NULL,
+  site_col      INTEGER NOT NULL,
+  caller_usr    TEXT,
+  callee_raw    TEXT,
+  reason        TEXT NOT NULL,
+  tu_file       TEXT,
+  confidence    TEXT NOT NULL DEFAULT 'none'
+);
+CREATE INDEX IF NOT EXISTS idx_unresolved_site   ON unresolved_calls (site_file, site_line);
+CREATE INDEX IF NOT EXISTS idx_unresolved_reason ON unresolved_calls (reason);
+CREATE INDEX IF NOT EXISTS idx_unresolved_caller ON unresolved_calls (caller_usr);
+
+DROP TABLE IF EXISTS param_bindings;
+CREATE TABLE param_bindings (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  caller_usr    TEXT NOT NULL,
+  callee_usr    TEXT NOT NULL,
+  call_file     TEXT NOT NULL,
+  call_line     INTEGER NOT NULL,
+  call_col      INTEGER NOT NULL,
+  arg_index     INTEGER NOT NULL,
+  arg_expr      TEXT,
+  formal_usr    TEXT,
+  formal_index  INTEGER,
+  mapping       TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_param_bindings_call   ON param_bindings (caller_usr, callee_usr);
+CREATE INDEX IF NOT EXISTS idx_param_bindings_formal ON param_bindings (formal_usr);
+CREATE INDEX IF NOT EXISTS idx_param_bindings_callee ON param_bindings (callee_usr);
 
 DROP TABLE IF EXISTS inherit_edges;
 CREATE TABLE inherit_edges (
@@ -134,6 +175,8 @@ export class GraphStore {
         this.writeCallEdges(db, graph.callEdges);
         this.writeInheritEdges(db, graph.inheritEdges);
         this.writeTranslationUnits(db, graph.translationUnits);
+        this.writeUnresolvedCalls(db, graph.unresolvedCalls ?? []);
+        this.writeParamBindings(db, graph.paramBindings ?? []);
         this.writeMeta(db, graph.meta);
         db.exec('COMMIT');
       } catch (e) {
@@ -212,8 +255,8 @@ export class GraphStore {
     const stmt = db.prepare(`
       INSERT INTO call_edges (
         caller_usr, callee_usr, kind, file, line, col,
-        indirect_var, indirect_value, points_to_set
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        indirect_var, indirect_value, points_to_set, confidence
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const e of edges) {
       stmt.run(
@@ -226,6 +269,50 @@ export class GraphStore {
         e.indirectVia?.var ?? null,
         e.indirectVia?.value ?? null,
         json(e.indirectVia?.pointsToSet),
+        e.confidence ?? 'none',
+      );
+    }
+  }
+
+  private writeUnresolvedCalls(db: DatabaseSync, calls: UnresolvedCall[]): void {
+    const stmt = db.prepare(`
+      INSERT INTO unresolved_calls (
+        site_file, site_line, site_col, caller_usr, callee_raw, reason, tu_file, confidence
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const c of calls) {
+      stmt.run(
+        c.siteFile,
+        c.siteLine,
+        c.siteCol,
+        c.callerUsr ?? null,
+        c.calleeRaw ?? null,
+        c.reason,
+        c.tuFile ?? null,
+        c.confidence ?? 'none',
+      );
+    }
+  }
+
+  private writeParamBindings(db: DatabaseSync, bindings: ParamBinding[]): void {
+    const stmt = db.prepare(`
+      INSERT INTO param_bindings (
+        caller_usr, callee_usr, call_file, call_line, call_col,
+        arg_index, arg_expr, formal_usr, formal_index, mapping
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const b of bindings) {
+      stmt.run(
+        b.callerUsr,
+        b.calleeUsr,
+        b.callSite.file,
+        b.callSite.line,
+        b.callSite.col,
+        b.argIndex,
+        b.argExpr ?? null,
+        b.formalUsr ?? null,
+        b.formalIndex ?? null,
+        b.mapping,
       );
     }
   }
@@ -262,6 +349,7 @@ export class GraphStore {
     put('generatedAt', meta.generatedAt);
     put('clangVersion', meta.clangVersion);
     put('svfVersion', meta.svfVersion);
+    put('schemaVersion', meta.schemaVersion ?? SCHEMA_VERSION);
     put('edgeStats', meta.edgeStats);
     put('symbolStats', meta.symbolStats);
   }
@@ -284,21 +372,46 @@ export class GraphStore {
       db.prepare(`SELECT * FROM translation_units`).all() as unknown as TranslationUnitRow[]
     ).map(rowToTranslationUnit);
 
+    // 旧版图谱没有 C-01/C-02 的表：只读降级为空集合，不因缺表崩溃。
+    const hasUnresolved = tableExists(db, 'unresolved_calls');
+    const unresolvedCalls = hasUnresolved
+      ? (db.prepare(`SELECT * FROM unresolved_calls ORDER BY id`).all() as unknown as UnresolvedCallRow[]).map(
+          rowToUnresolvedCall,
+        )
+      : [];
+    const hasParamBindings = tableExists(db, 'param_bindings');
+    const paramBindings = hasParamBindings
+      ? (db.prepare(`SELECT * FROM param_bindings ORDER BY id`).all() as unknown as ParamBindingRow[]).map(
+          rowToParamBinding,
+        )
+      : [];
+
     const metaRaw: Record<string, string> = {};
     for (const r of db.prepare(`SELECT * FROM meta`).all() as unknown as MetaRow[]) {
       metaRaw[r.key] = r.value;
     }
+    const storedVersion = unjson<number>(metaRaw.schemaVersion);
+    const migrationHint =
+      storedVersion === undefined
+        ? `图谱 schemaVersion 缺失或早于 ${SCHEMA_VERSION}（旧版图谱）：C-01 未解析调用点与 C-02 参数绑定为空，只读降级；请重新运行 index 生成新图谱。`
+        : storedVersion < SCHEMA_VERSION
+          ? `图谱 schemaVersion=${storedVersion} 早于 ${SCHEMA_VERSION}：新数据为空，建议重新运行 index。`
+          : undefined;
 
     return {
       symbols,
       callEdges,
       inheritEdges,
+      unresolvedCalls,
+      paramBindings,
       translationUnits,
       meta: {
         projectRoot: unjson<string>(metaRaw.projectRoot) ?? '',
         generatedAt: unjson<string>(metaRaw.generatedAt) ?? '',
         clangVersion: unjson<string>(metaRaw.clangVersion),
         svfVersion: unjson<string>(metaRaw.svfVersion),
+        schemaVersion: storedVersion,
+        migrationHint,
         edgeStats: unjson<CodeGraph['meta']['edgeStats']>(metaRaw.edgeStats) ?? {
           direct: 0,
           'virtual-cha': 0,
@@ -308,6 +421,67 @@ export class GraphStore {
       },
     };
   }
+}
+
+/** 旧库兼容：查询表是否存在（只读打开旧图谱时新表可能不存在） */
+function tableExists(db: DatabaseSync, name: string): boolean {
+  const row = db
+    .prepare(`SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?`)
+    .get(name) as unknown as { ok: number } | undefined;
+  return row !== undefined;
+}
+
+/** 未解析调用点过滤条件（C-01 可查询） */
+export interface UnresolvedFilter {
+  reason?: UnresolvedReason;
+  file?: string;
+  callerUsr?: string;
+}
+
+/** 查询未解析调用点（纯内存过滤，供 CLI/测试/验收使用） */
+export function queryUnresolvedCalls(
+  graph: CodeGraph,
+  filter: UnresolvedFilter = {},
+): UnresolvedCall[] {
+  return (graph.unresolvedCalls ?? []).filter((c) => {
+    if (filter.reason !== undefined && c.reason !== filter.reason) return false;
+    if (filter.file !== undefined && c.siteFile !== filter.file) return false;
+    if (filter.callerUsr !== undefined && c.callerUsr !== filter.callerUsr) return false;
+    return true;
+  });
+}
+
+/** 未解析调用点按原因计数 */
+export function unresolvedStats(
+  graph: CodeGraph,
+): { total: number; byReason: Record<string, number> } {
+  const byReason: Record<string, number> = {};
+  for (const c of graph.unresolvedCalls ?? []) {
+    byReason[c.reason] = (byReason[c.reason] ?? 0) + 1;
+  }
+  return { total: (graph.unresolvedCalls ?? []).length, byReason };
+}
+
+/** 参数绑定过滤条件（C-02 可查询） */
+export interface ParamBindingFilter {
+  callerUsr?: string;
+  calleeUsr?: string;
+  formalUsr?: string;
+  callFile?: string;
+}
+
+/** 查询实参↔形参绑定 */
+export function queryParamBindings(
+  graph: CodeGraph,
+  filter: ParamBindingFilter = {},
+): ParamBinding[] {
+  return (graph.paramBindings ?? []).filter((b) => {
+    if (filter.callerUsr !== undefined && b.callerUsr !== filter.callerUsr) return false;
+    if (filter.calleeUsr !== undefined && b.calleeUsr !== filter.calleeUsr) return false;
+    if (filter.formalUsr !== undefined && b.formalUsr !== filter.formalUsr) return false;
+    if (filter.callFile !== undefined && b.callSite.file !== filter.callFile) return false;
+    return true;
+  });
 }
 
 // ---- 行类型与映射 ----
@@ -382,6 +556,7 @@ interface CallEdgeRow {
   indirect_var: string | null;
   indirect_value: string | null;
   points_to_set: string | null;
+  confidence: string | null;
 }
 
 function rowToCallEdge(r: CallEdgeRow): CallEdge {
@@ -391,6 +566,7 @@ function rowToCallEdge(r: CallEdgeRow): CallEdge {
     calleeUsr: r.callee_usr,
     kind: r.kind,
     callSite: { file: r.file, line: r.line, col: r.col },
+    confidence: (r.confidence as CallEdge['confidence']) ?? 'none',
     indirectVia: indirectVar
       ? {
           var: indirectVar,
@@ -398,6 +574,56 @@ function rowToCallEdge(r: CallEdgeRow): CallEdge {
           pointsToSet: unjson<string[]>(r.points_to_set),
         }
       : undefined,
+  };
+}
+
+interface UnresolvedCallRow {
+  site_file: string;
+  site_line: number;
+  site_col: number;
+  caller_usr: string | null;
+  callee_raw: string | null;
+  reason: UnresolvedCall['reason'];
+  tu_file: string | null;
+  confidence: string | null;
+}
+
+function rowToUnresolvedCall(r: UnresolvedCallRow): UnresolvedCall {
+  return {
+    siteFile: r.site_file,
+    siteLine: r.site_line,
+    siteCol: r.site_col,
+    callerUsr: r.caller_usr ?? undefined,
+    calleeRaw: r.callee_raw ?? undefined,
+    reason: r.reason,
+    tuFile: r.tu_file ?? undefined,
+    confidence: (r.confidence as UnresolvedCall['confidence']) ?? 'none',
+  };
+}
+
+interface ParamBindingRow {
+  caller_usr: string;
+  callee_usr: string;
+  call_file: string;
+  call_line: number;
+  call_col: number;
+  arg_index: number;
+  arg_expr: string | null;
+  formal_usr: string | null;
+  formal_index: number | null;
+  mapping: ParamBinding['mapping'];
+}
+
+function rowToParamBinding(r: ParamBindingRow): ParamBinding {
+  return {
+    callerUsr: r.caller_usr,
+    calleeUsr: r.callee_usr,
+    callSite: { file: r.call_file, line: r.call_line, col: r.call_col },
+    argIndex: r.arg_index,
+    argExpr: r.arg_expr ?? undefined,
+    formalUsr: r.formal_usr ?? undefined,
+    formalIndex: r.formal_index ?? undefined,
+    mapping: r.mapping,
   };
 }
 
