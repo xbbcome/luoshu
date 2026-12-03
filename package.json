@@ -2,7 +2,12 @@
   "name": "luoshu",
   "version": "0.1.0",
   "private": true,
-  "description": "洛书 · C/C++ 代码图谱工具 (Clang + LLVM + SVF, Node.js 编排)",
+  "description": "Luoshu (洛书) - source-level code graph and call-graph engine for C/C++ (Clang + LLVM + SVF, Node.js orchestration)",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/xbbcome/luoshu.git"
+  },
   "type": "module",
   "packageManager": "pnpm@10.34.9",
   "scripts": {
