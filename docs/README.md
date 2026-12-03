@@ -28,6 +28,7 @@
 | [rxrpc 验证报告](delivery/validation/rxrpc.md) | active | 白砚 | 2026-12-03 | rxrpc 语料的规模、召回、精度与间接边限制 |
 | [rxrpc 2027 Q1 验证基线](delivery/validation/rxrpc-q1-baseline.md) | draft | 观澜 | 2026-12-03 | 同一语料上 P0 改造前的完整性、准确性、丰富性基线 |
 | [rxrpc P0 全量验证与基线对比](delivery/validation/rxrpc-q1-final.md) | draft | 观澜 | 2026-12-03 | P0 落地后的分层回归、三项度量对比与 C-01/C-02/R-02 逐条核对 |
+| [rxrpc P1 全量验证与 P0 基线对比](delivery/validation/rxrpc-q1-p1-final.md) | draft | 观澜 | 2026-12-03 | P1 四项门禁、rxrpc 全量建图、三项度量与 C-03/C-04/C-05/C-06/C-09/R-04/R-07 逐条核对 |
 | [与 codegraph 1.6.7 对比](delivery/comparison/codegraph-1.6.7.md) | active | 承宇 | 2026-12-03 | 同语料下与 codegraph 1.6.7 的对比 |
 
 ## 工程规范

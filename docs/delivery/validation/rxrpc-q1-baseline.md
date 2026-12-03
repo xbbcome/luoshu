@@ -5,11 +5,12 @@ owner: 观澜（业务）
 reviewers: [承宇, 白砚]
 updated: 2026-12-03
 scope: 以 D:\code-space\rxrpc 为被测语料，在洛书 0.1.0（HEAD 95d31e5）上全量建图并采集完整性、准确性、丰富性三项度量，作为 2027 Q1 P0 改造前后的对比基线
-related: [../requirements/2027-Q1.md, ../design/system-design.md, rxrpc.md]
+related: [requirements/2027-Q1.md, design/system-design.md, rxrpc.md]
 supersedes: null
 superseded_by: null
 corpus: rxrpc（Linux 内核 net/rxrpc，38 个 TU、39 个 .c 文件，路径 D:\code-space\rxrpc）
-commit: a105aa1e30a7fd5ca2b000d17a1b931a7c46a24f
+corpus_sha256: a105aa1e30a7fd5ca2b000d17a1b931a7c46a24f6156430cf6f1bd1cff9c3d8f
+commit: 95d31e5
 toolchain: Ubuntu clang 18.1.3 / LLVM 18.1.3；Node v22.17.0；SVF 未启用（间接边 0 条）
 ---
 

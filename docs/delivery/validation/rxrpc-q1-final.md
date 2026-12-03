@@ -5,11 +5,12 @@ owner: 观澜（业务）
 reviewers: [白砚, 承宇, 玄策, 青岚]
 updated: 2026-12-03
 scope: docs/delivery/validation/
-related: [../requirements/2027-Q1.md, rxrpc.md, rxrpc-q1-baseline.md]
+related: [requirements/2027-Q1.md, rxrpc.md, rxrpc-q1-baseline.md]
 supersedes: null
 superseded_by: null
 corpus: D:\code-space\rxrpc（39 个 .c；compile_commands.json 38 条，directory=/mnt/d/code-space/linux-master）
-commit: a105aa1e30a7fd5ca2b000d17a1b931a7c46a24f
+corpus_sha256: a105aa1e30a7fd5ca2b000d17a1b931a7c46a24f6156430cf6f1bd1cff9c3d8f
+commit: b426a9e
 toolchain: Ubuntu clang 18.1.3 / LLVM 18.1.3；Node v22.17.0；SVF（WPA Andersen）可选，需 .dev/svf 已构建
 ---
 
