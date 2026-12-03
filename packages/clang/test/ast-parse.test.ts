@@ -149,3 +149,42 @@ test('C-02：形参与局部变量有作用域父符号', async () => {
   assert.ok(local, '局部变量 local 应被收集');
   assert.equal(local.parentUsr, localFn);
 });
+
+test('C-04：文件作用域函数指针数组初始化解析出候选目标', async () => {
+  const idx = await extract();
+  const table = Object.values(idx.symbols).find((s) => s.qualifiedName === 'demo::table');
+  assert.ok(table, 'demo::table 应被收集为 Variable');
+  assert.equal(table!.kind, 'Variable');
+  assert.ok(table!.pointsToSet?.length === 1, `候选目标应为 1 个：${JSON.stringify(table!.pointsToSet)}`);
+  const target = Object.values(idx.symbols).find((s) => s.usr === table!.pointsToSet![0]);
+  assert.equal(target?.name, 'handler');
+});
+
+test('C-05：typedef 展开链与函数签名规范化（AST 回退路径）', async () => {
+  const idx = await extract();
+  const cb = Object.values(idx.symbols).find((s) => s.name === 'callback_t');
+  assert.ok(cb, 'callback_t 应被收集');
+  assert.deepEqual(cb!.typedefChain, ['callback_t', 'void (*)(int)']);
+  assert.equal(cb!.underlyingType, 'void (*)(int)');
+  const plain = Object.values(idx.symbols).find((s) => s.qualifiedName === 'demo::plain');
+  assert.deepEqual(plain!.signatureInfo, {
+    params: [
+      { type: 'int', name: 'a' },
+      { type: 'int', name: 'b' },
+    ],
+    variadic: false,
+  });
+  const variadic = Object.values(idx.symbols).find((s) => s.qualifiedName === 'demo::variadic');
+  assert.equal(variadic!.signatureInfo?.variadic, true);
+  assert.equal(variadic!.signatureInfo?.params[0].name, 'first');
+});
+
+test('C-05：宏展开的符号标 fromMacro', async () => {
+  const idx = await extract();
+  const macroFn = Object.values(idx.symbols).find((s) => s.name === 'macro_declared');
+  assert.ok(macroFn, 'DECLARE_FN(macro_declared) 应被收集');
+  assert.equal(macroFn!.fromMacro, true);
+  const direct = Object.values(idx.symbols).find((s) => s.qualifiedName === 'demo::add');
+  assert.equal(direct!.fromMacro, undefined);
+});
+

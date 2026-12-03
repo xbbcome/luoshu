@@ -4,16 +4,22 @@ import { DatabaseSync } from 'node:sqlite';
 import type {
   CallEdge,
   CodeGraph,
+  DataFlow,
+  EntryPoint,
   InheritEdge,
   ParamBinding,
+  PointToRow,
   Symbol,
   TranslationUnit,
   UnresolvedCall,
   UnresolvedReason,
 } from '@luoshu/core';
 
-/** 当前 store 的 schema 版本（C-01/C-02 起为 2） */
-export const SCHEMA_VERSION = 2;
+/**
+ * 当前 store 的 schema 版本（v4：v3 的 C-01/C-02/C-04/C-05 + 卡14 并入的 C-03/C-06；
+ * 打开 v1/v2/v3 旧图谱时只读降级并给出迁移提示）。
+ */
+export const SCHEMA_VERSION = 4;
 
 /**
  * 图存储：SQLite 持久化。
@@ -75,7 +81,11 @@ CREATE TABLE symbols (
   is_pure_virtual           INTEGER,
   is_static_method          INTEGER,
   parent_usr                TEXT,
-  template_args             TEXT
+  template_args             TEXT,
+  points_to_set             TEXT,
+  underlying_type           TEXT,
+  typedef_chain             TEXT,
+  signature_info            TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_symbols_name    ON symbols (name);
 CREATE INDEX IF NOT EXISTS idx_symbols_kind    ON symbols (kind);
@@ -134,6 +144,50 @@ CREATE INDEX IF NOT EXISTS idx_param_bindings_call   ON param_bindings (caller_u
 CREATE INDEX IF NOT EXISTS idx_param_bindings_formal ON param_bindings (formal_usr);
 CREATE INDEX IF NOT EXISTS idx_param_bindings_callee ON param_bindings (callee_usr);
 
+DROP TABLE IF EXISTS points_to;
+CREATE TABLE points_to (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  edge_id     INTEGER,
+  caller_usr  TEXT,
+  var_usr     TEXT,
+  field_path  TEXT,
+  pts_json    TEXT NOT NULL,
+  context     TEXT,
+  tu_file     TEXT,
+  unresolved  INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_points_to_call ON points_to (caller_usr);
+CREATE INDEX IF NOT EXISTS idx_points_to_var  ON points_to (var_usr);
+
+DROP TABLE IF EXISTS data_flows;
+CREATE TABLE data_flows (
+  func_usr    TEXT NOT NULL,
+  var_usr     TEXT,
+  var_name    TEXT,
+  kind        TEXT NOT NULL,
+  file        TEXT NOT NULL,
+  line        INTEGER NOT NULL,
+  col         INTEGER NOT NULL,
+  stmt_kind   TEXT,
+  base_var    TEXT,
+  field_text  TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_data_flows_func ON data_flows (func_usr);
+CREATE INDEX IF NOT EXISTS idx_data_flows_var  ON data_flows (var_usr);
+CREATE INDEX IF NOT EXISTS idx_data_flows_name ON data_flows (var_name);
+
+DROP TABLE IF EXISTS entry_points;
+CREATE TABLE entry_points (
+  func_usr    TEXT PRIMARY KEY,
+  name        TEXT NOT NULL,
+  kind        TEXT NOT NULL,
+  source      TEXT NOT NULL,
+  confidence  TEXT NOT NULL,
+  file        TEXT,
+  line        INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_entry_points_kind ON entry_points (kind);
+
 DROP TABLE IF EXISTS inherit_edges;
 CREATE TABLE inherit_edges (
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -177,6 +231,9 @@ export class GraphStore {
         this.writeTranslationUnits(db, graph.translationUnits);
         this.writeUnresolvedCalls(db, graph.unresolvedCalls ?? []);
         this.writeParamBindings(db, graph.paramBindings ?? []);
+        this.writePointsTo(db, graph);
+        this.writeDataFlows(db, graph.dataFlows ?? []);
+        this.writeEntryPoints(db, graph.entryPoints ?? []);
         this.writeMeta(db, graph.meta);
         db.exec('COMMIT');
       } catch (e) {
@@ -216,8 +273,9 @@ export class GraphStore {
         linkage, mangled_name, is_definition, is_implicit, is_external,
         is_template_instantiation, from_macro, type_text, is_const, is_constexpr,
         storage_class, signature, is_virtual, is_pure_virtual, is_static_method,
-        parent_usr, template_args
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        parent_usr, template_args, points_to_set, underlying_type, typedef_chain,
+        signature_info
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const s of Object.values(symbols)) {
       stmt.run(
@@ -247,6 +305,10 @@ export class GraphStore {
         ib(s.isStaticMethod),
         s.parentUsr ?? null,
         json(s.templateArgs),
+        json(s.pointsToSet),
+        s.underlyingType ?? null,
+        json(s.typedefChain),
+        json(s.signatureInfo),
       );
     }
   }
@@ -259,6 +321,7 @@ export class GraphStore {
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     for (const e of edges) {
+      const pts = e.pointsToSet ?? e.indirectVia?.pointsToSet ?? [];
       stmt.run(
         e.callerUsr,
         e.calleeUsr,
@@ -268,7 +331,7 @@ export class GraphStore {
         e.callSite.col,
         e.indirectVia?.var ?? null,
         e.indirectVia?.value ?? null,
-        json(e.indirectVia?.pointsToSet),
+        JSON.stringify(pts),
         e.confidence ?? 'none',
       );
     }
@@ -317,8 +380,63 @@ export class GraphStore {
     }
   }
 
-  private writeInheritEdges(db: DatabaseSync, edges: InheritEdge[]): void {
+  /**
+   * 写指针指向集（C-04）：
+   * - 每条调用边一行（有候选写集合、没有的写空集并标 unresolved=1，不静默丢弃）；
+   * - 每个候选变量（Symbol.pointsToSet）一行，context='init'。
+   */
+  private writePointsTo(db: DatabaseSync, graph: CodeGraph): void {
     const stmt = db.prepare(`
+      INSERT INTO points_to (edge_id, caller_usr, var_usr, field_path, pts_json, context, tu_file, unresolved)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const row of derivePointsTo(graph)) {
+      stmt.run(
+        null,
+        row.callerUsr ?? null,
+        row.varUsr ?? null,
+        row.fieldPath ?? null,
+        JSON.stringify(row.pointsToSet),
+        row.context,
+        row.tuFile ?? null,
+        row.unresolved ? 1 : 0,
+      );
+    }
+  }
+
+  private writeDataFlows(db: DatabaseSync, rows: DataFlow[]): void {
+    const stmt = db.prepare(`
+      INSERT INTO data_flows (
+        func_usr, var_usr, var_name, kind, file, line, col, stmt_kind, base_var, field_text
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const r of rows) {
+      stmt.run(
+        r.funcUsr,
+        r.varUsr ?? null,
+        r.varName ?? null,
+        r.kind,
+        r.file,
+        r.line,
+        r.col,
+        r.stmtKind ?? null,
+        r.baseVar ?? null,
+        r.fieldText ?? null,
+      );
+    }
+  }
+
+  private writeEntryPoints(db: DatabaseSync, rows: EntryPoint[]): void {
+    const stmt = db.prepare(`
+      INSERT OR REPLACE INTO entry_points (func_usr, name, kind, source, confidence, file, line)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `);
+    for (const e of rows) {
+      stmt.run(e.funcUsr, e.name, e.kind, e.source, e.confidence, e.file ?? null, e.line ?? null);
+    }
+  }
+
+  private writeInheritEdges(db: DatabaseSync, edges: InheritEdge[]): void {    const stmt = db.prepare(`
       INSERT INTO inherit_edges (derived_usr, base_usr, access, is_virtual)
       VALUES (?, ?, ?, ?)
     `);
@@ -385,6 +503,18 @@ export class GraphStore {
           rowToParamBinding,
         )
       : [];
+    const hasPointsTo = tableExists(db, 'points_to');
+    const pointsTo = hasPointsTo
+      ? (db.prepare(`SELECT * FROM points_to ORDER BY id`).all() as unknown as PointsToRow[]).map(rowToPointTo)
+      : [];
+    const hasDataFlows = tableExists(db, 'data_flows');
+    const dataFlows = hasDataFlows
+      ? (db.prepare(`SELECT * FROM data_flows`).all() as unknown as DataFlowRow[]).map(rowToDataFlow)
+      : [];
+    const hasEntryPoints = tableExists(db, 'entry_points');
+    const entryPoints = hasEntryPoints
+      ? (db.prepare(`SELECT * FROM entry_points`).all() as unknown as EntryPointRow[]).map(rowToEntryPoint)
+      : [];
 
     const metaRaw: Record<string, string> = {};
     for (const r of db.prepare(`SELECT * FROM meta`).all() as unknown as MetaRow[]) {
@@ -393,7 +523,7 @@ export class GraphStore {
     const storedVersion = unjson<number>(metaRaw.schemaVersion);
     const migrationHint =
       storedVersion === undefined
-        ? `图谱 schemaVersion 缺失或早于 ${SCHEMA_VERSION}（旧版图谱）：C-01 未解析调用点与 C-02 参数绑定为空，只读降级；请重新运行 index 生成新图谱。`
+        ? `图谱 schemaVersion 缺失或早于 ${SCHEMA_VERSION}（旧版图谱）：C-01/C-02/C-03/C-04/C-05/C-06 新数据为空，只读降级；请重新运行 index 生成新图谱。`
         : storedVersion < SCHEMA_VERSION
           ? `图谱 schemaVersion=${storedVersion} 早于 ${SCHEMA_VERSION}：新数据为空，建议重新运行 index。`
           : undefined;
@@ -404,6 +534,9 @@ export class GraphStore {
       inheritEdges,
       unresolvedCalls,
       paramBindings,
+      pointsTo,
+      dataFlows,
+      entryPoints,
       translationUnits,
       meta: {
         projectRoot: unjson<string>(metaRaw.projectRoot) ?? '',
@@ -423,9 +556,38 @@ export class GraphStore {
   }
 }
 
+/**
+ * 从图谱内存数据派生 points_to 记录（C-04）：
+ * - 每条调用边一行：有候选写集合，没有的写空集；非 direct 边无候选时标 unresolved；
+ * - 每个带 pointsToSet 的符号一行（context='init'）。
+ */
+function derivePointsTo(graph: CodeGraph): PointToRow[] {
+  const rows: PointToRow[] = [];
+  for (const e of graph.callEdges) {
+    const pts = e.pointsToSet ?? e.indirectVia?.pointsToSet ?? [];
+    rows.push({
+      callerUsr: e.callerUsr,
+      pointsToSet: pts,
+      context: e.kind,
+      tuFile: e.callSite.file || undefined,
+      unresolved: pts.length === 0,
+    });
+  }
+  for (const s of Object.values(graph.symbols)) {
+    if (!s.pointsToSet || s.pointsToSet.length === 0) continue;
+    rows.push({
+      varUsr: s.usr,
+      pointsToSet: s.pointsToSet,
+      context: 'init',
+      tuFile: s.file,
+      unresolved: false,
+    });
+  }
+  return rows;
+}
+
 /** 旧库兼容：查询表是否存在（只读打开旧图谱时新表可能不存在） */
-function tableExists(db: DatabaseSync, name: string): boolean {
-  const row = db
+function tableExists(db: DatabaseSync, name: string): boolean {  const row = db
     .prepare(`SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?`)
     .get(name) as unknown as { ok: number } | undefined;
   return row !== undefined;
@@ -484,7 +646,109 @@ export function queryParamBindings(
   });
 }
 
+/** 指针指向集过滤条件（C-04 可查询） */
+export interface PointsToFilter {
+  /** 变量/字段 USR（变量级记录） */
+  varUsr?: string;
+  /** 调用方 USR（边级记录） */
+  callerUsr?: string;
+  /** true=只返回未解析（空集）记录，false=只返回有候选的记录 */
+  unresolved?: boolean;
+}
+
+/** 查询指针指向集（C-04） */
+export function queryPointsTo(graph: CodeGraph, filter: PointsToFilter = {}): PointToRow[] {
+  return (graph.pointsTo ?? []).filter((r) => {
+    if (filter.varUsr !== undefined && r.varUsr !== filter.varUsr) return false;
+    if (filter.callerUsr !== undefined && r.callerUsr !== filter.callerUsr) return false;
+    if (filter.unresolved !== undefined && r.unresolved !== filter.unresolved) return false;
+    return true;
+  });
+}
+
+/** 指针指向集统计（C-04 覆盖率用）：总数、有候选数、未解析数、按 context 计数 */
+export function pointsToStats(graph: CodeGraph): {
+  total: number;
+  resolved: number;
+  unresolved: number;
+  byContext: Record<string, number>;
+} {
+  const rows = graph.pointsTo ?? [];
+  const byContext: Record<string, number> = {};
+  let resolved = 0;
+  for (const r of rows) {
+    if (!r.unresolved) resolved++;
+    byContext[r.context] = (byContext[r.context] ?? 0) + 1;
+  }
+  return { total: rows.length, resolved, unresolved: rows.length - resolved, byContext };
+}
+
+/** 查询 typedef 展开链（C-05）：只对 Typedef 类符号有值 */
+export function queryTypedef(
+  graph: CodeGraph,
+  usr: string,
+): { underlyingType?: string; chain?: string[] } | undefined {
+  const s = graph.symbols[usr];
+  if (!s || !s.typedefChain) return undefined;
+  return { underlyingType: s.underlyingType, chain: s.typedefChain };
+}
+
+/** 查询函数签名规范化（C-05） */
+export function querySignature(graph: CodeGraph, usr: string): Symbol['signatureInfo'] | undefined {
+  return graph.symbols[usr]?.signatureInfo;
+}
+
 // ---- 行类型与映射 ----
+
+interface DataFlowRow {
+  func_usr: string;
+  var_usr: string | null;
+  var_name: string | null;
+  kind: DataFlow['kind'];
+  file: string;
+  line: number;
+  col: number;
+  stmt_kind: string | null;
+  base_var: string | null;
+  field_text: string | null;
+}
+
+function rowToDataFlow(r: DataFlowRow): DataFlow {
+  return {
+    funcUsr: r.func_usr,
+    varUsr: r.var_usr ?? undefined,
+    varName: r.var_name ?? undefined,
+    kind: r.kind,
+    file: r.file,
+    line: r.line,
+    col: r.col,
+    stmtKind: r.stmt_kind ?? undefined,
+    baseVar: r.base_var ?? undefined,
+    fieldText: r.field_text ?? undefined,
+  };
+}
+
+interface EntryPointRow {
+  func_usr: string;
+  name: string;
+  kind: EntryPoint['kind'];
+  source: string;
+  confidence: string;
+  file: string | null;
+  line: number | null;
+}
+
+function rowToEntryPoint(r: EntryPointRow): EntryPoint {
+  return {
+    funcUsr: r.func_usr,
+    name: r.name,
+    kind: r.kind,
+    source: r.source,
+    confidence: r.confidence as EntryPoint['confidence'],
+    file: r.file ?? undefined,
+    line: r.line ?? undefined,
+  };
+}
 
 interface SymbolRow {
   usr: string;
@@ -513,6 +777,10 @@ interface SymbolRow {
   is_static_method: number | null;
   parent_usr: string | null;
   template_args: string | null;
+  points_to_set: string | null;
+  underlying_type: string | null;
+  typedef_chain: string | null;
+  signature_info: string | null;
 }
 
 function rowToSymbol(r: SymbolRow): Symbol {
@@ -543,6 +811,10 @@ function rowToSymbol(r: SymbolRow): Symbol {
     isStaticMethod: bi(r.is_static_method),
     parentUsr: r.parent_usr ?? undefined,
     templateArgs: unjson<string[]>(r.template_args),
+    pointsToSet: unjson<string[]>(r.points_to_set),
+    underlyingType: r.underlying_type ?? undefined,
+    typedefChain: unjson<string[]>(r.typedef_chain),
+    signatureInfo: unjson<Symbol['signatureInfo']>(r.signature_info),
   };
 }
 
@@ -567,6 +839,7 @@ function rowToCallEdge(r: CallEdgeRow): CallEdge {
     kind: r.kind,
     callSite: { file: r.file, line: r.line, col: r.col },
     confidence: (r.confidence as CallEdge['confidence']) ?? 'none',
+    pointsToSet: unjson<string[]>(r.points_to_set),
     indirectVia: indirectVar
       ? {
           var: indirectVar,
@@ -574,6 +847,30 @@ function rowToCallEdge(r: CallEdgeRow): CallEdge {
           pointsToSet: unjson<string[]>(r.points_to_set),
         }
       : undefined,
+  };
+}
+
+interface PointsToRow {
+  id: number;
+  edge_id: number | null;
+  caller_usr: string | null;
+  var_usr: string | null;
+  field_path: string | null;
+  pts_json: string;
+  context: string | null;
+  tu_file: string | null;
+  unresolved: number | null;
+}
+
+function rowToPointTo(r: PointsToRow): PointToRow {
+  return {
+    callerUsr: r.caller_usr ?? undefined,
+    varUsr: r.var_usr ?? undefined,
+    fieldPath: r.field_path ?? undefined,
+    pointsToSet: unjson<string[]>(r.pts_json) ?? [],
+    context: r.context ?? '',
+    tuFile: r.tu_file ?? undefined,
+    unresolved: r.unresolved === 1,
   };
 }
 

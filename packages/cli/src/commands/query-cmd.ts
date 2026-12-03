@@ -1,4 +1,4 @@
-import type { EdgeKind, QueryOptions, Symbol } from '@luoshu/core';
+import type { DataFlow, EdgeKind, EntryKind, QueryOptions, Symbol } from '@luoshu/core';
 import { isFunctionSymbol, QueryEngine } from '@luoshu/core';
 import { loadGraph } from './load.js';
 import { parseFlags, parseProjectArg } from '../main.js';
@@ -14,7 +14,19 @@ import {
 
 const EDGE_KINDS: EdgeKind[] = ['direct', 'virtual-cha', 'indirect-svf'];
 /** 不带值的布尔 flag（位置参数解析时不能吞掉它们后面的参数） */
-const BOOL_FLAGS = new Set(['--system', '--same-tu', '--json', '--ndjson']);
+const BOOL_FLAGS = new Set(['--system', '--same-tu', '--json', '--ndjson', '--entries']);
+
+/** C-06 入口点类别（与 core EntryKind 对齐） */
+const ENTRY_KINDS: EntryKind[] = [
+  'process',
+  'syscall',
+  'ioctl',
+  'netlink',
+  'lib-api',
+  'exported-symbol',
+  'test',
+  'user-defined',
+];
 
 /** 参数错误：退出码 2（区别于运行时错误 1） */
 class UsageError extends Error {}
@@ -70,11 +82,48 @@ export async function runQuery(cmd: string, args: string[]): Promise<number> {
       }
       case 'reach': {
         const opts = parseQueryOptions(flags);
+        if (flags.has('entries')) {
+          const r = q.reachableFromEntries(opts);
+          return mode
+            ? emitReachEntries(mode, projectRoot, r, opts)
+            : printReachEntries(r.entries.length, r.functions.length, r.edges.length);
+        }
         const f = requireOneFunction(g, positional[0], 'reach');
         const r = q.reachable(f.usr, opts);
         return mode
           ? emitReach(mode, projectRoot, f, r, opts)
           : printReach(f, r.functions.length, r.edges.length);
+      }
+      case 'flow': {
+        const target = positional[0];
+        if (!target) {
+          throw new UsageError('flow 需要一个函数名/全限定名/USR，或一个变量名参数');
+        }
+        const varFilter = flags.get('var')?.[0];
+        const fns = g.resolveFunction(target);
+        if (fns.length > 1) {
+          const names = fns.map((h) => `  ${h.qualifiedName} [${h.file}:${h.line}]`);
+          throw new UsageError(`函数名有歧义，请用全限定名或 USR:\n${names.join('\n')}`);
+        }
+        if (fns.length === 1) {
+          const rows = q.dataFlows(fns[0].usr, varFilter ? [varFilter] : undefined);
+          return mode
+            ? emitFlow(mode, projectRoot, fns[0], rows, varFilter)
+            : printFlow(fns[0], rows);
+        }
+        // 不是函数：按变量名跨函数查找
+        const rows = (g.raw.dataFlows ?? []).filter(
+          (r) => r.varName === target || r.varUsr === target,
+        );
+        if (!rows.length) {
+          throw new UsageError(`未找到函数或变量: ${target}`);
+        }
+        return mode ? emitFlow(mode, projectRoot, null, rows, target) : printFlow(null, rows);
+      }
+      case 'entries': {
+        const kinds = parseEntryKinds(flags);
+        const rows = q.entries(kinds);
+        return mode ? emitEntries(mode, projectRoot, rows, kinds) : printEntries(rows);
       }
       default:
         throw new UsageError(`未知命令: ${cmd}`);
@@ -211,7 +260,11 @@ function printStats(v: StatsView): number {
   process.stdout.write(`符号总数: ${v.symbols}（项目内 ${v.project} + 外部引用 ${v.external}）\n`);
   process.stdout.write(`函数类符号（项目内）: ${v.functionSymbols}\n`);
   process.stdout.write(
-    `调用边: ${v.callEdges} (direct=${v.edgeStats.direct}, virtual-cha=${v.edgeStats['virtual-cha']}, indirect-svf=${v.edgeStats['indirect-svf']})\n`,
+    `调用边: ${v.callEdges} (direct=${v.edgeStats.direct}, virtual-cha=${
+      v.edgeStats['virtual-cha']
+    }, indirect-svf=${v.edgeStats['indirect-svf']}${
+      v.edgeStats['external-entry'] ? `, external-entry=${v.edgeStats['external-entry']}` : ''
+    })\n`,
   );
   process.stdout.write(`继承边: ${v.inheritEdges}\n`);
   process.stdout.write(`翻译单元: ${v.translationUnits}\n`);
@@ -320,6 +373,66 @@ function printChain(
 
 function printReach(from: Symbol, fnCount: number, edgeCount: number): number {
   process.stdout.write(`${from.qualifiedName} 可达 ${fnCount} 个函数（${edgeCount} 条边）\n`);
+  return 0;
+}
+
+function printReachEntries(entryCount: number, fnCount: number, edgeCount: number): number {
+  process.stdout.write(
+    `从 ${entryCount} 个入口出发可达 ${fnCount} 个函数（${edgeCount} 条边）\n`,
+  );
+  return 0;
+}
+
+/** 解析 --kinds（仅 entries 命令用于入口类别过滤） */
+function parseEntryKinds(flags: Map<string, string[]>): EntryKind[] | undefined {
+  const raw = flags.get('kinds')?.[0];
+  if (raw === undefined) return undefined;
+  const kinds = raw.split(',').map((k) => k.trim()).filter(Boolean);
+  const bad = kinds.filter((k) => !ENTRY_KINDS.includes(k as EntryKind));
+  if (bad.length) {
+    throw new UsageError(`未知的入口类别: ${bad.join(', ')}（可选 ${ENTRY_KINDS.join(' / ')}）`);
+  }
+  return kinds as EntryKind[];
+}
+
+/** def-use 行的人类可读输出：按变量分组，每组按源码位置排序 */
+function printFlow(f: Symbol | null, rows: DataFlow[]): number {
+  if (f) process.stdout.write(`${f.qualifiedName} 的 def-use（${rows.length} 行）:\n`);
+  else process.stdout.write(`变量的 def-use（${rows.length} 行）:\n`);
+  if (!rows.length) {
+    process.stdout.write('  （该函数内没有可归因的 def-use 行）\n');
+    return 0;
+  }
+  const groups = new Map<string, DataFlow[]>();
+  for (const r of rows) {
+    const key = r.varName ?? r.varUsr ?? '(表达式)';
+    let arr = groups.get(key);
+    if (!arr) groups.set(key, (arr = []));
+    arr.push(r);
+  }
+  for (const [name, list] of groups) {
+    process.stdout.write(`  ${name}:\n`);
+    list.sort((a, b) => a.line - b.line || a.col - b.col);
+    for (const r of list) {
+      const detail = [
+        r.stmtKind ? `stmt=${r.stmtKind}` : '',
+        r.baseVar ? `base=${r.baseVar}` : '',
+        r.fieldText ? `field=${r.fieldText}` : '',
+      ]
+        .filter(Boolean)
+        .join(' ');
+      process.stdout.write(`    ${r.kind.padEnd(11)} ${r.file}:${r.line}:${r.col}${detail ? `  ${detail}` : ''}\n`);
+    }
+  }
+  return 0;
+}
+
+function printEntries(rows: ReturnType<QueryEngine['entries']>): number {
+  for (const e of rows) {
+    const loc = e.line ? ` [${e.file}:${e.line}]` : '';
+    process.stdout.write(`${e.name}  kind=${e.kind}  source=${e.source}  confidence=${e.confidence}${loc}\n`);
+  }
+  process.stdout.write(`(共 ${rows.length} 个入口)\n`);
   return 0;
 }
 
@@ -494,6 +607,148 @@ function emitChain(
         command: 'chain',
         type: 'path',
         ...p,
+      })),
+    );
+  }
+  return 0;
+}
+
+function emitReachEntries(
+  mode: OutputMode,
+  project: string,
+  r: ReturnType<QueryEngine['reachableFromEntries']>,
+  opts: QueryOptions,
+): number {
+  const data = {
+    functions: r.functions.map(symbolJson),
+    edges: r.edges.map(edgeJson),
+  };
+  const entries = r.entries.map(entryJson);
+  if (mode === 'json') {
+    writeJson({
+      schema_version: SCHEMA_VERSION,
+      command: 'reach',
+      ok: true,
+      project,
+      data,
+      meta: {
+        entries: entries,
+        entry_count: r.entries.length,
+        function_count: r.functions.length,
+        edge_count: r.edges.length,
+        max_depth: opts.maxDepth ?? 64,
+        ...queryMeta(opts),
+      },
+    });
+  } else {
+    const records: unknown[] = [
+      {
+        schema_version: SCHEMA_VERSION,
+        command: 'reach',
+        type: 'summary',
+        entries: entries,
+        function_count: r.functions.length,
+        edge_count: r.edges.length,
+      },
+      ...r.functions.map((s) => ({
+        schema_version: SCHEMA_VERSION,
+        command: 'reach',
+        type: 'function',
+        function: symbolJson(s),
+      })),
+      ...r.edges.map((e) => ({
+        schema_version: SCHEMA_VERSION,
+        command: 'reach',
+        type: 'edge',
+        edge: edgeJson(e),
+      })),
+    ];
+    writeNdjson(records);
+  }
+  return 0;
+}
+
+function dataFlowJson(r: DataFlow) {
+  return {
+    func_usr: r.funcUsr,
+    var_usr: r.varUsr ?? null,
+    var_name: r.varName ?? null,
+    kind: r.kind,
+    file: r.file,
+    line: r.line,
+    col: r.col,
+    stmt_kind: r.stmtKind ?? null,
+    base_var: r.baseVar ?? null,
+    field_text: r.fieldText ?? null,
+  };
+}
+
+function entryJson(e: ReturnType<QueryEngine['entries']>[number]) {
+  return {
+    func_usr: e.funcUsr,
+    name: e.name,
+    kind: e.kind,
+    source: e.source,
+    confidence: e.confidence,
+    file: e.file ?? null,
+    line: e.line ?? null,
+  };
+}
+
+function emitFlow(
+  mode: OutputMode,
+  project: string,
+  f: Symbol | null,
+  rows: DataFlow[],
+  varFilter?: string,
+): number {
+  const data = rows.map(dataFlowJson);
+  if (mode === 'json') {
+    writeJson({
+      schema_version: SCHEMA_VERSION,
+      command: 'flow',
+      ok: true,
+      project,
+      ...(f ? { function: symbolJson(f) } : {}),
+      data,
+      meta: { total: data.length, var: varFilter ?? null },
+    });
+  } else {
+    writeNdjson(
+      data.map((r) => ({
+        schema_version: SCHEMA_VERSION,
+        command: 'flow',
+        type: 'dataflow',
+        ...r,
+      })),
+    );
+  }
+  return 0;
+}
+
+function emitEntries(
+  mode: OutputMode,
+  project: string,
+  rows: ReturnType<QueryEngine['entries']>,
+  kinds?: EntryKind[],
+): number {
+  const data = rows.map(entryJson);
+  if (mode === 'json') {
+    writeJson({
+      schema_version: SCHEMA_VERSION,
+      command: 'entries',
+      ok: true,
+      project,
+      data,
+      meta: { total: data.length, kinds: kinds ?? null },
+    });
+  } else {
+    writeNdjson(
+      data.map((r) => ({
+        schema_version: SCHEMA_VERSION,
+        command: 'entries',
+        type: 'entry',
+        ...r,
       })),
     );
   }

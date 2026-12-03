@@ -19,6 +19,8 @@ import type {
   Linkage,
   ParamBinding,
   ParamMapping,
+  DataFlow,
+  DataFlowKind,
   Symbol,
   SymbolKind,
   UnresolvedCall,
@@ -33,6 +35,21 @@ export interface PartialIndex {
   unresolvedCalls: UnresolvedCall[];
   /** C-02：直接调用点的实参↔形参绑定 */
   paramBindings: ParamBinding[];
+  /** C-03：过程内 def-use 行 */
+  dataFlows: DataFlow[];
+  /** C-06：全局操作表注册提示（初始化器里出现的函数引用） */
+  entryHints: EntryHint[];
+}
+
+/** C-06 入口提示：文件级变量初始化器里的函数引用（如 socket 操作表 .sendmsg = rxrpc_sendmsg） */
+export interface EntryHint {
+  funcUsr?: string;
+  funcName?: string;
+  tableName: string;
+  tableUsr?: string;
+  field?: string;
+  file: string;
+  line: number;
 }
 
 interface RawLoc {
@@ -41,6 +58,9 @@ interface RawLoc {
   line?: number;
   col?: number;
   tokLen?: number;
+  spellingLoc?: RawLoc;
+  expansionLoc?: RawLoc;
+  isMacroArgExpansion?: boolean;
 }
 interface RawRange {
   begin?: RawLoc;
@@ -149,6 +169,10 @@ class Parser {
   private inheritEdges: InheritEdge[] = [];
   private unresolvedCalls: UnresolvedCall[] = [];
   private paramBindings: ParamBinding[] = [];
+  private dataFlows: DataFlow[] = [];
+  private entryHints: EntryHint[] = [];
+  private dfSeen = new Set<string>();
+  private dfExcluded = new Set<string>();
   private idToKey = new Map<string, string>();
   private idToSym = new Map<string, Symbol>();
   private classByQualified = new Map<string, string>();
@@ -164,16 +188,27 @@ class Parser {
   /** 解析入口 */
   parse(root: RawNode): PartialIndex {
     this.collectSymbols(root, null);
+    this.resolveTypedefChains();
     // 重置位置跟踪，第二遍独立扫描（loc 是增量编码）
     this.currentFile = this.tuFile;
     this.currentLine = 1;
     this.collectEdges(root, null);
+    // 第三遍：过程内 def-use（C-03），独立重置位置跟踪
+    this.currentFile = this.tuFile;
+    this.currentLine = 1;
+    this.collectDataFlows(root, null);
+    // 第四遍：入口提示（C-06）——全局操作表初始化器里的函数引用
+    this.currentFile = this.tuFile;
+    this.currentLine = 1;
+    this.collectEntryHints(root, null);
     return {
       symbols: this.symbols,
       callEdges: this.callEdges,
       inheritEdges: this.inheritEdges,
       unresolvedCalls: this.unresolvedCalls,
       paramBindings: this.paramBindings,
+      dataFlows: this.dataFlows,
+      entryHints: this.entryHints,
     };
   }
 
@@ -252,6 +287,7 @@ class Parser {
       typeText: node.type?.qualType,
       isConst: false,
       storageClass: node.storageClass,
+      ...(this.expandedFromMacro(node) ? { fromMacro: true } : {}),
       ...extra,
     };
     const end = this.endOf(node, loc);
@@ -264,9 +300,15 @@ class Parser {
     return usr;
   }
 
+  /** 是否来自宏展开（ast-dump JSON 的 spellingLoc/expansionLoc 标记） */
+  private expandedFromMacro(node: RawNode): boolean {
+    const loc = node.loc;
+    if (!loc) return false;
+    return Boolean(loc.spellingLoc ?? loc.expansionLoc?.isMacroArgExpansion);
+  }
+
   /** 生成稳定 USR */
-  private keyFor(node: RawNode, kind: SymbolKind, qualifiedName: string, file: string): string {
-    const internal = this.isInternal(node.storageClass);
+  private keyFor(node: RawNode, kind: SymbolKind, qualifiedName: string, file: string): string {    const internal = this.isInternal(node.storageClass);
     switch (kind) {
       case 'Function':
       case 'Method':
@@ -385,6 +427,7 @@ class Parser {
             isPureVirtual: node.pure === true,
             isStaticMethod: node.storageClass === 'static',
             signature: `${node.name ?? ''}${node.type?.qualType ?? ''}`,
+            signatureInfo: this.signatureInfoFor(node),
           });
           childParentUsr = key;
         }
@@ -402,10 +445,11 @@ class Parser {
               parentUsr: parentUsr ?? undefined,
               isConst: node.storageClass === 'const',
             });
-          } else if (this.classStack.length === 0 && !parentSym) {
+          } else if (this.classStack.length === 0 && (!parentSym || parentSym.kind === 'Namespace')) {
             this.addSymbol(node, 'Variable', loc, {
               parentUsr: this.nsUsrStack[this.nsUsrStack.length - 1],
               isConst: node.storageClass === 'const',
+              pointsToSet: this.varPointsTo(node),
             });
           }
         }
@@ -447,8 +491,7 @@ class Parser {
           this.addSymbol(node, 'Typedef', loc);
         }
         break;
-      }
-      default:
+      }      default:
         break;
     }
 
@@ -478,8 +521,7 @@ class Parser {
   }
 
   /** 方法是否虚：显式 virtual、pure，或带 override/final 属性（clang 对 override 不输出 virtual:true） */
-  private isVirtualMethod(node: RawNode): boolean {
-    if (node.virtual === true || node.pure === true) return true;
+  private isVirtualMethod(node: RawNode): boolean {    if (node.virtual === true || node.pure === true) return true;
     return (node.inner ?? []).some((c) => c.kind === 'OverrideAttr' || c.kind === 'FinalAttr');
   }
 
@@ -497,6 +539,70 @@ class Parser {
     const byName = this.classByName.get(cleaned);
     if (byName && byName.length === 1) return byName[0];
     return byName?.[0];
+  }
+
+  /** C-05：函数签名规范化（形参类型/名称/是否变参） */
+  private signatureInfoFor(node: RawNode): NonNullable<Symbol['signatureInfo']> {
+    const params: NonNullable<Symbol['signatureInfo']>['params'] = [];
+    for (const child of node.inner ?? []) {
+      if (child.kind !== 'ParmVarDecl') continue;
+      params.push({
+        type: child.type?.qualType ?? '',
+        name: child.name || undefined,
+        ...(child.init !== undefined ? { hasDefault: true } : {}),
+      });
+    }
+    return { params, variadic: /\.\.\./.test(node.type?.qualType ?? '') };
+  }
+
+  /** C-04：变量初始化器里能静态确定的函数目标（全局/静态函数指针、函数指针数组、结构体函数指针字段初始化） */
+  private varPointsTo(node: RawNode): string[] | undefined {
+    if (!node.inner?.length) return undefined;
+    const out = new Set<string>();
+    this.collectFunctionRefs(node.inner, out);
+    return out.size ? [...out] : undefined;
+  }
+
+  private collectFunctionRefs(nodes: RawNode[], out: Set<string>): void {
+    for (const n of nodes) {
+      const ref = n.referencedDecl;
+      if (ref && FUNCTION_KINDS.has(ref.kind)) {
+        const byId = ref.id ? this.idToKey.get(ref.id) : undefined;
+        if (byId) {
+          out.add(byId);
+          continue;
+        }
+        for (const sym of this.idToSym.values()) {
+          if (isFunctionSym(sym) && sym.name === ref.name) {
+            out.add(sym.usr);
+            break;
+          }
+        }
+        continue;
+      }
+      this.collectFunctionRefs(n.inner ?? [], out);
+    }
+  }
+
+  /** C-05：为全部 typedef 符号补展开链（collectSymbols 结束后统一解析，避免前向引用漏链） */
+  private resolveTypedefChains(): void {
+    const underlyingOf = new Map<string, string>();
+    for (const sym of this.idToSym.values()) {
+      if (sym.kind === 'Typedef' && sym.typeText) underlyingOf.set(sym.name, sym.typeText);
+    }
+    for (const sym of this.idToSym.values()) {
+      if (sym.kind !== 'Typedef') continue;
+      const chain: string[] = [sym.name];
+      let cursor = sym.typeText ?? '';
+      for (let i = 0; i < 10 && cursor; i++) {
+        chain.push(cursor);
+        const next = underlyingOf.get(cursor.trim());
+        if (next === undefined || chain.includes(next)) break;
+        cursor = next;
+      }
+      sym.typedefChain = chain;
+      sym.underlyingType = chain[chain.length - 1];
+    }
   }
 
   // ====================================================================
@@ -611,10 +717,10 @@ class Parser {
     }
     const args = (node.inner ?? []).slice(1);
     if (methodSym.isVirtual && methodSym.parentUsr) {
-      // CHA：静态目标 + 所有 override
+      // CHA：静态目标 + 所有 override（候选目标集合即 C-04 的 pointsToSet）
       const targets = this.chaTargets(methodSym);
       for (const t of targets) {
-        this.pushEdge(callerUsr, t, 'virtual-cha', loc);
+        this.pushEdge(callerUsr, t, 'virtual-cha', loc, targets);
         this.recordBindings(callerUsr, t, loc, args);
       }
     } else {
@@ -827,7 +933,331 @@ class Parser {
     return seen;
   }
 
-  private pushEdge(callerUsr: string, calleeUsr: string, kind: CallEdge['kind'], loc: { file: string; line: number; col: number }): void {
+  // ====================================================================
+  // 第三遍：过程内 def-use（C-03）
+  // ====================================================================
+
+  /** 遍历 AST，按函数体收集 def/use/字段/解引用/数组下标/实参/返回行 */
+  private collectDataFlows(node: RawNode, callerUsr: string | null): void {
+    if (node.loc) this.resolveLoc(node.loc);
+    const loc = { file: this.currentFile, line: this.currentLine, col: node.loc?.col ?? 0 };
+
+    let nextCaller: string | null = callerUsr;
+    if (FUNCTION_KINDS.has(node.kind) && node.id) {
+      const key = this.idToKey.get(node.id);
+      if (key) nextCaller = key;
+    }
+
+    if (nextCaller && !isSystemFile(loc.file)) {
+      this.classifyDataFlow(node, nextCaller, loc);
+    }
+
+    for (const child of node.inner ?? []) {
+      this.collectDataFlows(child, nextCaller);
+    }
+  }
+
+  // ====================================================================
+  // C-06：全局操作表注册提示（socket ops / file_operations 等）
+  // ====================================================================
+
+  /** 扫描本 TU 文件级变量初始化器里的函数引用，作为入口点规则引擎的输入 */
+  private collectEntryHints(node: RawNode, parentKind: string | null): void {
+    if (node.loc) this.resolveLoc(node.loc);
+    const kind = node.kind;
+    if (
+      kind === 'VarDecl' &&
+      (parentKind === 'TranslationUnitDecl' || parentKind === 'NamespaceDecl' || parentKind === 'LinkageSpecDecl') &&
+      node.inner !== undefined &&
+      node.inner.length > 0 &&
+      node.name
+    ) {
+      const loc = this.resolveLoc(node.loc);
+      if (loc.file === this.tuFile) {
+        const seen = new Set<string>();
+        const tableName = node.name;
+        for (const init of node.inner) {
+          this.walkInitRefs(init, (ref) => {
+            const refName = ref.referencedDecl?.name;
+            if (!refName || seen.has(refName)) return;
+            seen.add(refName);
+            const refId = ref.referencedDecl?.id;
+            this.entryHints.push({
+              funcUsr: refId ? this.idToKey.get(refId) : undefined,
+              funcName: refName,
+              tableName,
+              tableUsr: node.id ? this.idToKey.get(node.id) : undefined,
+              file: loc.file,
+              line: loc.line,
+            });
+          });
+        }
+      }
+    }
+    for (const child of node.inner ?? []) {
+      this.collectEntryHints(child, kind);
+    }
+  }
+
+  /** 收集初始化器子树里引用的函数声明 */
+  private walkInitRefs(node: RawNode, cb: (ref: RawNode) => void): void {
+    if (node.kind === 'DeclRefExpr' && node.referencedDecl && FUNCTION_KINDS.has(node.referencedDecl.kind)) {
+      cb(node);
+    }
+    for (const child of node.inner ?? []) {
+      this.walkInitRefs(child, cb);
+    }
+  }
+
+  private classifyDataFlow(
+    node: RawNode,
+    funcUsr: string,
+    loc: { file: string; line: number; col: number },
+  ): void {
+    switch (node.kind) {
+      case 'BinaryOperator':
+      case 'CompoundAssignOperator': {
+        const op = String((node.opcode as string | undefined) ?? '');
+        if (op.endsWith('=')) this.dfAssignment(node, op, funcUsr, loc);
+        break;
+      }
+      case 'VarDecl': {
+        // 函数内局部变量声明：def 行；初始化表达式由递归继续产生 use/read-field
+        if (node.storageClass !== 'extern' && node.inner?.length) {
+          this.dfRow(funcUsr, 'def', this.declUsr(node), node.name, loc, 'decl-init');
+        }
+        break;
+      }
+      case 'ParmDecl': {
+        this.dfRow(funcUsr, 'def', this.declUsr(node), node.name, loc, 'param');
+        break;
+      }
+      case 'ReturnStmt': {
+        for (const child of node.inner ?? []) {
+          for (const ref of this.declRefsOf(child)) {
+            this.dfRow(funcUsr, 'return', this.declUsr(ref), ref.name, loc, 'return');
+          }
+        }
+        break;
+      }
+      case 'UnaryOperator': {
+        const op = String((node.opcode as string | undefined) ?? '');
+        if (op === '*') {
+          const operand = this.unwrap(node.inner?.[0]);
+          const ref = operand?.kind === 'DeclRefExpr' ? operand : undefined;
+          this.dfRow(
+            funcUsr,
+            'deref',
+            ref?.referencedDecl ? this.declUsr(ref.referencedDecl) : undefined,
+            ref?.name,
+            loc,
+            'expr',
+            this.dfBaseText(node),
+            this.dfText(node),
+          );
+        }
+        break;
+      }
+      case 'ArraySubscriptExpr': {
+        this.dfRow(
+          funcUsr,
+          'array-index',
+          this.dfBaseUsr(node),
+          this.dfBaseName(node),
+          loc,
+          'expr',
+          this.dfBaseText(node),
+          this.dfText(node),
+        );
+        break;
+      }
+      case 'MemberExpr': {
+        if (this.dfExcluded.has(node.id ?? '')) break;
+        this.dfRow(
+          funcUsr,
+          'read-field',
+          this.dfBaseUsr(node),
+          this.dfBaseName(node),
+          loc,
+          'expr',
+          this.dfBaseText(node),
+          this.dfText(node),
+        );
+        break;
+      }
+      case 'CallExpr':
+      case 'CXXMemberCallExpr':
+      case 'CXXOperatorCallExpr': {
+        for (const arg of (node.inner ?? []).slice(1)) {
+          const unwrapped = this.unwrap(arg);
+          if (unwrapped?.kind === 'DeclRefExpr') {
+            this.dfRow(funcUsr, 'call-arg', this.declUsr(unwrapped.referencedDecl), unwrapped.name, loc, 'call');
+            if (arg.id) this.dfExcluded.add(arg.id);
+          }
+        }
+        break;
+      }
+      case 'DeclRefExpr': {
+        if (this.dfExcluded.has(node.id ?? '')) break;
+        const ref = node.referencedDecl;
+        if (!ref) break;
+        if (['Variable', 'Field', 'Parameter', 'LocalVariable'].includes(this.declKind(ref))) {
+          this.dfRow(funcUsr, 'use', this.declUsr(ref), ref.name ?? node.name, loc, 'expr');
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  /** 赋值语句：LHS 产 def/write-field/array-index；RHS 递归产生 use/read-field */
+  private dfAssignment(
+    node: RawNode,
+    op: string,
+    funcUsr: string,
+    loc: { file: string; line: number; col: number },
+  ): void {
+    const stmtKind = op === '=' ? 'assign' : 'compound-assign';
+    const lhs = node.inner?.[0];
+    if (!lhs) return;
+    if (lhs.kind === 'DeclRefExpr') {
+      this.dfRow(funcUsr, 'def', this.declUsr(lhs.referencedDecl), lhs.name, loc, stmtKind);
+      if (lhs.id) this.dfExcluded.add(lhs.id);
+    } else if (lhs.kind === 'MemberExpr') {
+      this.dfRow(
+        funcUsr,
+        'write-field',
+        this.dfBaseUsr(lhs),
+        this.dfBaseName(lhs),
+        loc,
+        stmtKind,
+        this.dfBaseText(lhs),
+        this.dfText(lhs),
+      );
+      this.excludeSubtree(lhs);
+    } else if (lhs.kind === 'ArraySubscriptExpr') {
+      this.dfRow(
+        funcUsr,
+        'array-index',
+        this.dfBaseUsr(lhs),
+        this.dfBaseName(lhs),
+        loc,
+        stmtKind,
+        this.dfBaseText(lhs),
+        this.dfText(lhs),
+      );
+      this.excludeSubtree(lhs);
+    } else {
+      this.excludeSubtree(lhs);
+    }
+  }
+
+  /** 把子树标记为「写入侧」，避免同一声明被重复计为 use/read-field */
+  private excludeSubtree(node: RawNode): void {
+    if (node.id) this.dfExcluded.add(node.id);
+    for (const child of node.inner ?? []) this.excludeSubtree(child);
+  }
+
+  private declKind(ref: RawNode): string {
+    const sym = ref.id ? this.idToSym.get(this.idToKey.get(ref.id) ?? '') : undefined;
+    if (sym) {
+      if (sym.kind === 'LocalVariable') return 'LocalVariable';
+      return 'Variable';
+    }
+    return ref.kind === 'ParmDecl'
+      ? 'Parameter'
+      : ref.kind === 'FieldDecl'
+        ? 'Field'
+        : ref.kind === 'VarDecl'
+          ? 'Variable'
+          : 'other';
+  }
+
+  private declUsr(ref: RawNode | undefined): string | undefined {
+    if (!ref?.id) return undefined;
+    return this.idToKey.get(ref.id);
+  }
+
+  /** 从表达式（可含 cast/paren）取出所有直接 DeclRefExpr */
+  private declRefsOf(node: RawNode): RawNode[] {
+    const out: RawNode[] = [];
+    const visit = (n: RawNode | undefined) => {
+      const u = this.unwrap(n);
+      if (!u) return;
+      if (u.kind === 'DeclRefExpr') {
+        out.push(u);
+        return;
+      }
+      for (const c of u.inner ?? []) visit(c);
+    };
+    visit(node);
+    return out;
+  }
+
+  private dfBaseUsr(node: RawNode): string | undefined {
+    const base = this.unwrap(node.inner?.[0]);
+    return base?.kind === 'DeclRefExpr' ? this.declUsr(base.referencedDecl) : undefined;
+  }
+
+  private dfBaseName(node: RawNode): string | undefined {
+    const base = this.unwrap(node.inner?.[0]);
+    return base?.kind === 'DeclRefExpr' ? base.name : undefined;
+  }
+
+  /** 基表达式源码文本（p、items[i] 等） */
+  private dfBaseText(node: RawNode): string | undefined {
+    const base = node.inner?.[0];
+    return base ? this.dfText(base) : undefined;
+  }
+
+  /** 节点 range 的源码文本（去掉首尾空白，截断 120 字符） */
+  private dfText(node: RawNode): string | undefined {
+    const file = node.range?.begin?.file ?? this.currentFile;
+    const begin = node.range?.begin?.offset;
+    const end = node.range?.end?.offset;
+    if (begin === undefined || end === undefined) return undefined;
+    const text = this.lines.slice(file, begin, end + (node.range?.end?.tokLen ?? 0));
+    const trimmed = text?.replace(/\s+/g, ' ').trim();
+    return trimmed ? (trimmed.length > 120 ? `${trimmed.slice(0, 117)}...` : trimmed) : undefined;
+  }
+
+  private dfRow(
+    funcUsr: string,
+    kind: DataFlowKind,
+    varUsr: string | undefined,
+    varName: string | undefined,
+    loc: { file: string; line: number; col: number },
+    stmtKind?: string,
+    baseVar?: string,
+    fieldText?: string,
+  ): void {
+    if (!loc.file || loc.line <= 0) return;
+    if (!varUsr && !varName && !fieldText) return;
+    const key = [funcUsr, kind, varUsr ?? varName ?? '', fieldText ?? '', loc.file, loc.line, loc.col].join('|');
+    if (this.dfSeen.has(key)) return;
+    this.dfSeen.add(key);
+    this.dataFlows.push({
+      funcUsr,
+      varUsr,
+      varName,
+      kind,
+      file: loc.file,
+      line: loc.line,
+      col: loc.col,
+      ...(stmtKind ? { stmtKind } : {}),
+      ...(baseVar ? { baseVar } : {}),
+      ...(fieldText ? { fieldText } : {}),
+    });
+  }
+
+  private pushEdge(
+    callerUsr: string,
+    calleeUsr: string,
+    kind: CallEdge['kind'],
+    loc: { file: string; line: number; col: number },
+    pointsToSet?: string[],
+  ): void {
     if (!calleeUsr || !callerUsr) return;
     this.callEdges.push({
       callerUsr,
@@ -835,6 +1265,7 @@ class Parser {
       kind,
       callSite: { file: loc.file, line: loc.line, col: loc.col },
       confidence: kind === 'direct' ? 'high' : kind === 'virtual-cha' ? 'medium' : 'low',
+      ...(pointsToSet ? { pointsToSet } : {}),
     });
   }
 }

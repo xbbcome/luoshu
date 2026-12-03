@@ -15,16 +15,19 @@ import {
   type ResolvedCommand,
 } from '@luoshu/clang';
 import { spawn } from 'node:child_process';
+import { isNoiseSymbol } from './noise.js';
 
 export interface BridgeEdge {
   caller: string; // LLVM 函数名（Itanium mangled）
   callee: string;
 }
 
-/** SVF 分析结果：边 + 桥接侧未能落成边的调用点（C-01） */
+/** SVF 分析结果：边 + 桥接侧未能落成边的调用点（C-01）+ 噪声过滤计数（R-07） */
 export interface SvfAnalysisResult {
   edges: CallEdge[];
   unresolvedCalls: UnresolvedCall[];
+  /** 命中噪声规则、未物化为边的桥接边数量（R-07；对应条目仍记入 unresolvedCalls） */
+  filteredNoise: number;
 }
 
 const SVF_DIR = resolve(import.meta.dirname, '..', '..', '..', '.dev', 'svf');
@@ -107,7 +110,21 @@ export function mapEdges(raw: BridgeEdge[], symbols: Record<string, Symbol>): Sv
   };
   const out: CallEdge[] = [];
   const unresolvedCalls: UnresolvedCall[] = [];
+  let filteredNoise = 0;
   for (const e of raw) {
+    // R-07：tracepoint/编译器生成符号不物化为调用边，但保留记录（不静默吞数据）
+    if (isNoiseSymbol(e.caller) || isNoiseSymbol(e.callee)) {
+      filteredNoise++;
+      unresolvedCalls.push({
+        siteFile: '',
+        siteLine: 0,
+        siteCol: 0,
+        calleeRaw: `${e.caller} -> ${e.callee}`,
+        reason: 'svf-unmatched',
+        confidence: 'low',
+      });
+      continue;
+    }
     const caller = resolveUsr(e.caller);
     const callee = resolveUsr(e.callee);
     if (caller.ambiguous || callee.ambiguous) {
@@ -153,9 +170,10 @@ export function mapEdges(raw: BridgeEdge[], symbols: Record<string, Symbol>): Sv
       kind: 'indirect-svf',
       callSite: { file: '', line: 0, col: 0 },
       confidence: 'low',
+      pointsToSet: [callee.usr],
     });
   }
-  return { edges: out, unresolvedCalls };
+  return { edges: out, unresolvedCalls, filteredNoise };
 }
 
 function runBridge(bridge: string, bcPath: string, outPath: string, extapi: string): Promise<string> {

@@ -1,16 +1,24 @@
-import type { CallEdge, EdgeKind, QueryOptions, Symbol } from './types.js';
+import type {
+  CallEdge,
+  DataFlow,
+  EdgeKind,
+  EntryKind,
+  EntryPoint,
+  QueryOptions,
+  Symbol,
+} from './types.js';
 import { CallGraph } from './graph.js';
 
 export interface CalleeResult {
   callee: Symbol;
   edges: CallEdge[];
-  byKind: Record<EdgeKind, number>;
+  byKind: Record<string, number>;
 }
 
 export interface CallerResult {
   caller: Symbol;
   edges: CallEdge[];
-  byKind: Record<EdgeKind, number>;
+  byKind: Record<string, number>;
 }
 
 /** 一条调用路径（含每步的边类型与调用点） */
@@ -76,8 +84,8 @@ export class QueryEngine {
       push(grouped, e.calleeUsr, e);
     }
     return [...grouped.entries()].map(([usr, es]) => {
-      const byKind = { direct: 0, 'virtual-cha': 0, 'indirect-svf': 0 };
-      for (const e of es) byKind[e.kind]++;
+      const byKind: Record<string, number> = { direct: 0, 'virtual-cha': 0, 'indirect-svf': 0 };
+      for (const e of es) byKind[e.kind] = (byKind[e.kind] ?? 0) + 1;
       return { callee: this.g.symbol(usr)!, edges: es, byKind };
     });
   }
@@ -95,8 +103,8 @@ export class QueryEngine {
       push(grouped, e.callerUsr, e);
     }
     return [...grouped.entries()].map(([usr, es]) => {
-      const byKind = { direct: 0, 'virtual-cha': 0, 'indirect-svf': 0 };
-      for (const e of es) byKind[e.kind]++;
+      const byKind: Record<string, number> = { direct: 0, 'virtual-cha': 0, 'indirect-svf': 0 };
+      for (const e of es) byKind[e.kind] = (byKind[e.kind] ?? 0) + 1;
       return { caller: this.g.symbol(usr)!, edges: es, byKind };
     });
   }
@@ -198,6 +206,65 @@ export class QueryEngine {
       .map((u) => this.g.symbol(u))
       .filter((s): s is Symbol => !!s);
     return { functions, edges };
+  }
+
+  /**
+   * C-03：取某函数内的 def-use 行。
+   * 未显式传 vars 时返回该函数全部行；传 vars 时按变量名/USR 过滤。
+   */
+  dataFlows(funcUsr: string, vars?: string[], opts?: QueryOptions): DataFlow[] {
+    const fn = this.g.symbol(funcUsr);
+    if (!fn || !visible(fn, opts)) return [];
+    const rows = this.g.raw.dataFlows ?? [];
+    const out = rows.filter((r) => r.funcUsr === fn.usr);
+    if (!vars || !vars.length) return out;
+    const want = new Set(vars);
+    return out.filter((r) => (r.varName && want.has(r.varName)) || (r.varUsr && want.has(r.varUsr)));
+  }
+
+  /** C-03：某函数内出现过的变量名（按出现顺序），供 flow 命令展示 */
+  flowVariables(funcUsr: string): string[] {
+    const rows = this.g.raw.dataFlows ?? [];
+    const seen = new Set<string>();
+    for (const r of rows) {
+      if (r.funcUsr !== funcUsr) continue;
+      const name = r.varName ?? r.varUsr;
+      if (name) seen.add(name);
+    }
+    return [...seen];
+  }
+
+  /** C-06：入口点清单；可按类别过滤 */
+  entries(kinds?: EntryKind[]): EntryPoint[] {
+    const all = this.g.raw.entryPoints ?? [];
+    if (!kinds || !kinds.length) return all;
+    const want = new Set(kinds);
+    return all.filter((e) => want.has(e.kind));
+  }
+
+  /**
+   * C-06：从全部入口出发的正向可达子图（各入口结果取并集）。
+   * 入口函数本身也包含在 functions 中。
+   */
+  reachableFromEntries(opts?: QueryOptions): { entries: EntryPoint[]; functions: Symbol[]; edges: CallEdge[] } {
+    const entries = this.entries();
+    const seen = new Set<string>();
+    const edges: CallEdge[] = [];
+    const edgeKey = new Set<string>();
+    for (const e of entries) {
+      const r = this.reachable(e.funcUsr, opts);
+      for (const f of r.functions) seen.add(f.usr);
+      for (const edge of r.edges) {
+        const k = `${edge.callerUsr}|${edge.calleeUsr}|${edge.kind}|${edge.callSite.file}:${edge.callSite.line}:${edge.callSite.col}`;
+        if (edgeKey.has(k)) continue;
+        edgeKey.add(k);
+        edges.push(edge);
+      }
+    }
+    const functions = [...seen]
+      .map((u) => this.g.symbol(u))
+      .filter((s): s is Symbol => !!s);
+    return { entries, functions, edges };
   }
 }
 

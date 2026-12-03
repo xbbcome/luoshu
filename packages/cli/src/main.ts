@@ -2,6 +2,8 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { loadGraph } from './commands/load.js';
 import { runIndex } from './commands/index-cmd.js';
+import { runExport } from './commands/export-cmd.js';
+import { runStatus } from './commands/status-cmd.js';
 import { runQuery } from './commands/query-cmd.js';
 import { runToolchain } from './commands/toolchain-cmd.js';
 import { errorPayload, writeJson } from './commands/json-format.js';
@@ -29,8 +31,20 @@ function usage(): string {
       列出 from -> to 的全部调用路径。
   luoshu reach <project> <function> [--kinds ...] [--system] [--same-tu]
       列出某函数可达的全部函数。
+  luoshu reach <project> --entries [--kinds ...] [--system] [--same-tu]
+      从全部入口点出发做可达性分析（C-06）。
+  luoshu flow <project> <function|var> [--var <name>]
+      列出函数内（或某变量）的 def-use 行（C-03）：定义点、使用点、字段/解引用访问。
+  luoshu entries <project> [--kinds <k1,k2>]
+      列出入口点清单（C-06）：process/syscall/ioctl/netlink/lib-api/exported-symbol/test/user-defined。
   luoshu stats <project>
       图谱统计。
+  luoshu export <project> [--tables <list>|--nodes|--edges] [--format ndjson] [--out <file>] [--name <n>]
+      批量导出图谱数据（C-09）。默认导出全部表；每行包含 schema_version 与表名，
+      结束在 stderr 打印行数校验；--out 写文件（stdout 留空），否则逐行写 stdout。
+  luoshu status <project> [--json] [--strict] [--min-resolve-rate <0~1>]
+      可信度报告（R-04）：翻译单元状态/未解析调用点/各表计数/间接调用解析率。
+      --json 机器可读；--strict 有质量问题时退出码 1；--min-resolve-rate 设定解析率下限。
   luoshu toolchain
       检查 clang/llvm/svf 工具链是否可用。
 
@@ -52,10 +66,16 @@ export async function main(argv: string[]): Promise<number> {
     case 'callers':
     case 'chain':
     case 'reach':
+    case 'flow':
+    case 'entries':
     case 'stats':
       return runQuery(cmd, rest);
     case 'toolchain':
       return runToolchain();
+    case 'export':
+      return runExport(rest);
+    case 'status':
+      return runStatus(rest);
     case 'help':
     case '--help':
     case '-h':
@@ -90,7 +110,7 @@ export function parseProjectArg(args: string[]): { projectRoot: string; rest: st
 }
 
 /** 不带值的布尔 flag（R-02：避免 --json/--ndjson 吞掉后面的位置参数） */
-const BOOLEAN_FLAGS = new Set(['json', 'ndjson', 'system', 'same-tu', 'svf', 'headers']);
+const BOOLEAN_FLAGS = new Set(['json', 'ndjson', 'system', 'same-tu', 'svf', 'headers', 'strict', 'entries']);
 
 export function parseFlags(args: string[]): Map<string, string[]> {
   const flags = new Map<string, string[]>();

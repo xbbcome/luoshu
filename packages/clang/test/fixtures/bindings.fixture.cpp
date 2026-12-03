@@ -1,5 +1,8 @@
 // C-01/C-02 抽取产物夹具：直接调用、可变参数、默认参数、函数指针字段、
 // 函数指针数组、函数指针形参、构造调用、虚函数调用、局部变量作用域。
+#define DECLARE_FN(n) void n(int v) { (void)v; }
+DECLARE_FN(macro_declared)
+
 namespace demo {
 
 typedef void (*callback_t)(int);
@@ -37,6 +40,9 @@ void call_array() {
   callback_t cbs[2] = {nullptr, nullptr};
   cbs[0](5);
 }
+
+static void handler(int v) { (void)v; }
+static callback_t table[] = {handler};
 
 void local_scope() {
   int local = 3;

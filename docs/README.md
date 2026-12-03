@@ -36,5 +36,8 @@
 | --- | --- | --- | --- | --- |
 | [文档体系与目录归属规范](engineering/doc-taxonomy.md) | draft | 承宇 | 2026-12-03 | 文档分类、命名、生命周期与迁移方案 |
 | [洛书分层回归体系：测试边界、可执行入口与门禁](engineering/regression-plan.md) | draft | 承宇 | 2026-12-03 | 六层回归的边界与依赖、每层必测清单与判据、失败注入与基线 |
+| [洛书图谱数据字典（NDJSON 导出 v1）](engineering/data-schema.md) | draft | 青岚 | 2026-12-03 | export 行格式、表/列语义、schema 版本策略与消费示例 |
+| [洛书入口点规则与 external 占位边](engineering/entry-rules.md) | draft | 青岚 | 2026-12-03 | C-06 入口判定优先级、kind/source/confidence 取值与外部调用者占位边 |
+| [flow / entries / reach --entries 使用指南](engineering/flow-entries-guide.md) | draft | 承宇 | 2026-12-03 | C-03/C-06 命令语法、输出列、判定优先级与已知限制 |
 
 > 模板：`engineering/templates/` 下提供需求、设计、验证、对比、架构主题五类模板与 front-matter 字段说明（模板不参与索引覆盖校验）。

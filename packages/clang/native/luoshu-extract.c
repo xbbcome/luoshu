@@ -18,6 +18,21 @@
 #include <string.h>
 #include <limits.h>
 #include <unistd.h>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <ctype.h>
+#include <time.h>
+
+/** 调试用阶段计时（LUOSHU_STAGE=1 时输出到 stderr） */
+static double now_sec(void) {
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec + (double)ts.tv_nsec / 1e9;
+}
+
+static void stage_log(const char *name, double since) {
+    if (getenv("LUOSHU_STAGE")) fprintf(stderr, "[stage] %s %.1fs\n", name, now_sec() - since);
+}
 
 /* ---------------- 动态字符串向量 ---------------- */
 typedef struct {
@@ -39,17 +54,91 @@ static void sv_free(StrVec *v) {
     free(v->items);
 }
 
+/* ---------------- R-04a：解析诊断（libclang KeepGoing 下错误不终止解析） ---------------- */
+typedef struct {
+    int severity;
+    char *file;
+    unsigned line, col;
+    char *message;
+} DiagRec;
+
+static DiagRec diag_recs[3];
+static int ndiag_recs = 0;
+static int has_parse_error = 0;
+
+static void collect_diagnostics(CXTranslationUnit tu) {
+    unsigned total = clang_getNumDiagnostics(tu);
+    for (unsigned i = 0; i < total; i++) {
+        CXDiagnostic d = clang_getDiagnostic(tu, i);
+        enum CXDiagnosticSeverity sev = clang_getDiagnosticSeverity(d);
+        if (sev >= CXDiagnostic_Error) {
+            has_parse_error = 1;
+            if (ndiag_recs < 3) {
+                DiagRec *r = &diag_recs[ndiag_recs++];
+                memset(r, 0, sizeof(*r));
+                r->severity = (int)sev;
+                CXSourceLocation loc = clang_getDiagnosticLocation(d);
+                CXFile f = NULL;
+                unsigned off = 0;
+                clang_getExpansionLocation(loc, &f, &r->line, &r->col, &off);
+                if (f) {
+                    CXString fn = clang_getFileName(f);
+                    r->file = strdup(clang_getCString(fn) ? clang_getCString(fn) : "");
+                    clang_disposeString(fn);
+                } else {
+                    r->file = strdup("");
+                }
+                CXString ms = clang_getDiagnosticSpelling(d);
+                char *msg = strdup(clang_getCString(ms) ? clang_getCString(ms) : "");
+                clang_disposeString(ms);
+                if (strlen(msg) > 200) msg[200] = '\0';
+                r->message = msg;
+            }
+        }
+        clang_disposeDiagnostic(d);
+    }
+}
+
 /* ---------------- 符号 ---------------- */
 typedef struct {
     char *usr, *name, *qualifiedName, *kind, *file, *linkage, *mangledName,
          *typeText, *storageClass, *signature, *parentUsr;
+    /* C-04/C-05 扩展字段（JSON 片段或纯文本，可空） */
+    char *pointsToSet;    /* 变量初始化可确定的函数目标 JSON 数组 */
+    char *underlyingType; /* typedef 底层类型 */
+    char *typedefChain;   /* typedef 展开链 JSON 数组 */
+    char *signatureInfo;  /* 函数签名规范化 JSON */
+    char *templateArgs;   /* C-05：模板实参/形参名 JSON 数组 */
     unsigned line, col, endLine, endCol;
     int isDefinition, isImplicit, isConst, isVirtual, isPureVirtual, isStaticMethod;
     int isExternal; /* 项目外符号（系统/内核/第三方 API），仅为消除悬空边而合成 */
+    int fromMacro;  /* 来自宏展开或本身是宏常量 */
 } Sym;
 
 static Sym *syms = NULL;
 static size_t nsyms = 0, csyms = 0;
+
+/* ---------------- C-06：操作表注册入口提示 ---------------- */
+typedef struct {
+    char *funcUsr;
+    char *tableUsr;
+    char *tableName;
+    char *file;
+    unsigned line;
+} EntryHint;
+
+static EntryHint *hints = NULL;
+static size_t nhints = 0, chints = 0;
+
+static EntryHint *new_hint(void) {
+    if (nhints == chints) {
+        chints = chints ? chints * 2 : 128;
+        hints = realloc(hints, chints * sizeof(EntryHint));
+    }
+    EntryHint *h = &hints[nhints++];
+    memset(h, 0, sizeof(EntryHint));
+    return h;
+}
 
 static Sym *new_sym(void) {
     if (nsyms == csyms) {
@@ -78,6 +167,7 @@ typedef struct {
     char *callerUsr, *calleeUsr, *kind;
     char *file;
     unsigned line, col;
+    char *pointsToSet; /* C-04：间接/虚调用可确定的目标集合 JSON，可空 */
 } Edge;
 
 static Edge *edges = NULL;
@@ -313,6 +403,7 @@ static const char *kind_str(enum CXCursorKind k) {
         case CXCursor_EnumDecl: return "Enum";
         case CXCursor_EnumConstantDecl: return "EnumConstant";
         case CXCursor_TypedefDecl: return "Typedef";
+        case CXCursor_TypeAliasDecl: return "Typedef";
         case CXCursor_Namespace: return "Namespace";
         default: return NULL;
     }
@@ -326,7 +417,7 @@ static int is_decl_kind(enum CXCursorKind k) {
            k == CXCursor_StructDecl || k == CXCursor_UnionDecl ||
            k == CXCursor_ClassDecl || k == CXCursor_EnumDecl ||
            k == CXCursor_EnumConstantDecl || k == CXCursor_TypedefDecl ||
-           k == CXCursor_Namespace;
+           k == CXCursor_TypeAliasDecl || k == CXCursor_Namespace;
 }
 
 static int is_function_kind(enum CXCursorKind k) {
@@ -377,6 +468,8 @@ static char *parent_usr_of(CXCursor c) {
         return usr_of(p);
     return NULL;
 }
+
+static char *template_args_json(CXCursor c);
 
 /* 为「被引用但未被遍历」的函数类光标合成符号（如模板实例化 maximum<int>）。
  * 仅当光标位置在项目根目录内才合成，避免把 printf 等系统函数拉入图谱。 */
@@ -437,6 +530,7 @@ static int build_function_sym(CXCursor c) {
     size_t sn = strlen(s->name) + (s->typeText ? strlen(s->typeText) : 0) + 2;
     s->signature = malloc(sn);
     snprintf(s->signature, sn, "%s|%s", s->name, s->typeText ? s->typeText : "");
+    s->templateArgs = template_args_json(c);
     return 1;
 }
 
@@ -650,7 +744,13 @@ static const char *classify_indirect(CXCursor call, char **raw) {
         *raw = sp;
     } else {
         free(sp);
-        *raw = strdup(qualified_name(child));
+        char tmp[160];
+        arg_text(child, tmp, sizeof(tmp));
+        if (tmp[0] && strcmp(tmp, "<arg>") != 0) {
+            *raw = strdup(tmp);
+        } else {
+            *raw = strdup(qualified_name(child));
+        }
     }
     switch (ck) {
         case CXCursor_ArraySubscriptExpr:
@@ -737,6 +837,488 @@ static void record_bindings(const char *caller, const char *callee, CXCursor cal
     }
 }
 
+/* ---------------- C-04/C-05 辅助：初始化器目标、typedef 链、签名、宏 ---------------- */
+
+static int in_set(StrVec *set, const char *usr); /* 见 CHA 段 */
+
+/* JSON 字符串转义到动态缓冲区（USR 等不含引号，此处只需处理常见字符） */
+static void jbuf_put(char **buf, size_t *len, size_t *cap, const char *s) {
+    size_t need = strlen(s) * 2 + 8;
+    if (*len + need > *cap) {
+        *cap = (*len + need) * 2;
+        *buf = realloc(*buf, *cap);
+    }
+    for (const char *p = s; *p; p++) {
+        char ch = *p;
+        switch (ch) {
+            case '"': (*buf)[(*len)++] = '\\'; (*buf)[(*len)++] = '"'; break;
+            case '\\': (*buf)[(*len)++] = '\\'; (*buf)[(*len)++] = '\\'; break;
+            case '\n': (*buf)[(*len)++] = '\\'; (*buf)[(*len)++] = 'n'; break;
+            case '\r': (*buf)[(*len)++] = '\\'; (*buf)[(*len)++] = 'r'; break;
+            case '\t': (*buf)[(*len)++] = '\\'; (*buf)[(*len)++] = 't'; break;
+            default: (*buf)[(*len)++] = ch;
+        }
+    }
+    (*buf)[*len] = '\0';
+}
+
+/* 把 StrVec 序列化为 JSON 数组字符串（不转义，用于 USR 集合） */
+static char *strvec_json(StrVec *v) {
+    if (!v->len) return NULL;
+    size_t total = 4;
+    for (size_t i = 0; i < v->len; i++) total += strlen(v->items[i]) + 3;
+    char *out = malloc(total);
+    out[0] = '\0';
+    strcat(out, "[");
+    for (size_t i = 0; i < v->len; i++) {
+        if (i) strcat(out, ",");
+        strcat(out, "\"");
+        strcat(out, v->items[i]);
+        strcat(out, "\"");
+    }
+    strcat(out, "]");
+    return out;
+}
+
+static enum CXChildVisitResult init_ref_cb(CXCursor c, CXCursor parent, CXClientData d) {
+    (void)parent;
+    StrVec *out = (StrVec *)d;
+    enum CXCursorKind k = clang_getCursorKind(c);
+    if (k == CXCursor_DeclRefExpr || k == CXCursor_MemberRefExpr ||
+        k == CXCursor_UnaryOperator || k == CXCursor_UnexposedExpr) {
+        CXCursor ref = clang_getCursorReferenced(c);
+        if (!clang_Cursor_isNull(ref) && is_function_kind(clang_getCursorKind(ref))) {
+            char *u = usr_of(ref);
+            if (u[0] && !in_set(out, u)) sv_push(out, u);
+            free(u);
+            return CXChildVisit_Recurse;
+        }
+    }
+    return CXChildVisit_Recurse;
+}
+
+/* 变量初始化器里能静态确定的函数目标（函数指针变量/数组/结构体字段初始化）。 */
+static char *var_init_targets(CXCursor varDecl) {
+    CXCursor init = clang_Cursor_getVarDeclInitializer(varDecl);
+    if (clang_Cursor_isNull(init)) return NULL;
+    StrVec out = {0};
+    clang_visitChildren(init, init_ref_cb, &out);
+    char *json = strvec_json(&out);
+    sv_free(&out);
+    return json;
+}
+
+/* ---------------- C-04 + R-07：函数指针初始化的候选目标 ----------------
+ * 图谱里保留两类信号：
+ *  1) 变量初始化器能确定的目标（VarDecl.pointsToSet）——调用点按变量名解析；
+ *  2) 结构体字段初始化目标——调用点按成员名解析（如 ops->on_event）。
+ * 调用点解析到候选时产 confidence=low 的 indirect-svf 边（callSite 为真实位置，
+ * 与 SVF 的空位置边可区分）；解析不到才进入 unresolved_calls（不静默丢弃）。 */
+typedef struct {
+    char *field;  /* 字段名 */
+    char *target; /* 目标函数 usr */
+} FieldInit;
+
+static FieldInit *field_inits = NULL;
+static size_t nfield_inits = 0, cfield_inits = 0;
+
+static void add_field_init(const char *field, const char *target) {
+    if (!field || !target || !field[0] || !target[0]) return;
+    for (size_t i = 0; i < nfield_inits; i++) {
+        if (strcmp(field_inits[i].field, field) == 0 &&
+            strcmp(field_inits[i].target, target) == 0)
+            return;
+    }
+    if (nfield_inits == cfield_inits) {
+        cfield_inits = cfield_inits ? cfield_inits * 2 : 128;
+        field_inits = realloc(field_inits, cfield_inits * sizeof(FieldInit));
+    }
+    FieldInit *fi = &field_inits[nfield_inits++];
+    fi->field = strdup(field);
+    fi->target = strdup(target);
+}
+
+/* 极简 JSON 字符串数组解析（pointsToSet 只含未转义的 USR） */
+static void json_to_strvec(const char *json, StrVec *out) {
+    if (!json) return;
+    const char *p = strchr(json, '[');
+    if (!p) return;
+    while (*p) {
+        const char *q = strchr(p, '"');
+        if (!q) break;
+        const char *r = strchr(q + 1, '"');
+        if (!r) break;
+        size_t n = (size_t)(r - q - 1);
+        if (n > 0) {
+            char *item = malloc(n + 1);
+            memcpy(item, q + 1, n);
+            item[n] = '\0';
+            if (!in_set(out, item)) sv_push(out, item);
+            else free(item);
+        }
+        p = r + 1;
+    }
+}
+
+static void resolve_init_targets(const char *raw, StrVec *out) {
+    if (!raw || !raw[0]) return;
+    for (size_t i = 0; i < nsyms; i++) {
+        Sym *s = &syms[i];
+        if (!s->pointsToSet || !s->name) continue;
+        size_t n = strlen(s->name);
+        if (strncmp(raw, s->name, n) != 0) continue;
+        char c = raw[n];
+        if (c != '\0' && c != '[' && c != '.' && c != '-' && c != ' ') continue;
+        json_to_strvec(s->pointsToSet, out);
+    }
+    for (size_t i = 0; i < nfield_inits; i++) {
+        if (strcmp(field_inits[i].field, raw) == 0 &&
+            !in_set(out, field_inits[i].target))
+            sv_push(out, field_inits[i].target);
+    }
+}
+
+typedef struct {
+    StrVec *fields;
+} FieldNameCtx;
+
+static enum CXChildVisitResult field_name_cb(CXCursor c, CXCursor parent, CXClientData d) {
+    (void)parent;
+    FieldNameCtx *ctx = (FieldNameCtx *)d;
+    if (clang_getCursorKind(c) == CXCursor_FieldDecl) {
+        char *nm = xstr(clang_getCursorSpelling(c));
+        sv_push(ctx->fields, nm[0] ? nm : "<anon>");
+        free(nm);
+    }
+    return CXChildVisit_Continue;
+}
+
+typedef struct {
+    CXCursor init;
+    StrVec *fields;
+    StrVec targets; /* 当前元素收集到的目标函数 */
+    int index;      /* 当前元素对应的字段序号 */
+    int started;
+} FiScan;
+
+static void fi_flush(FiScan *s) {
+    if (!s->started) return;
+    if (s->targets.len > 0) {
+        const char *field = (size_t)s->index < s->fields->len
+                                ? s->fields->items[s->index]
+                                : "<anon>";
+        for (size_t i = 0; i < s->targets.len; i++)
+            add_field_init(field, s->targets.items[i]);
+    }
+    sv_free(&s->targets);
+    s->index++;
+    s->started = 0;
+}
+
+static int same_extent(CXCursor a, CXCursor b) {
+    CXSourceRange ra = clang_getCursorExtent(a), rb = clang_getCursorExtent(b);
+    CXFile fa = NULL, fb = NULL;
+    unsigned oa = 0, na = 0, ob = 0, nb = 0;
+    clang_getExpansionLocation(clang_getRangeStart(ra), &fa, NULL, NULL, &oa);
+    clang_getExpansionLocation(clang_getRangeEnd(ra), NULL, NULL, NULL, &na);
+    clang_getExpansionLocation(clang_getRangeStart(rb), &fb, NULL, NULL, &ob);
+    clang_getExpansionLocation(clang_getRangeEnd(rb), NULL, NULL, NULL, &nb);
+    return fa && fb && fa == fb && oa == ob && na == nb;
+}
+
+static enum CXChildVisitResult fi_scan_cb(CXCursor c, CXCursor parent, CXClientData d) {
+    FiScan *s = (FiScan *)d;
+    if (clang_getCursorKind(parent) == CXCursor_InitListExpr && same_extent(parent, s->init)) {
+        /* 直接子节点 = 一个字段元素（clang 已按字段声明顺序展开） */
+        fi_flush(s);
+        s->started = 1;
+        s->targets = (StrVec){0};
+        return CXChildVisit_Recurse;
+    }
+    if (clang_getCursorKind(c) == CXCursor_DeclRefExpr) {
+        CXCursor ref = clang_getCursorReferenced(c);
+        if (!clang_Cursor_isNull(ref) && is_function_kind(clang_getCursorKind(ref))) {
+            char *u = usr_of(ref);
+            if (u[0] && !in_set(&s->targets, u)) sv_push(&s->targets, u);
+            free(u);
+        }
+    }
+    return CXChildVisit_Recurse;
+}
+
+/* 结构体/联合体变量的初始化器 → 字段名 → 目标函数。clang 的 InitListExpr 已按字段
+ * 声明顺序展开（designated initializer 也被规整成字段顺序），因此按序号映射字段名。 */
+static void collect_field_inits(CXCursor varDecl) {
+    CXCursor init = clang_Cursor_getVarDeclInitializer(varDecl);
+    if (clang_Cursor_isNull(init)) return;
+    CXCursor td = clang_getTypeDeclaration(clang_getCursorType(varDecl));
+    enum CXCursorKind tk = clang_getCursorKind(td);
+    if (tk != CXCursor_StructDecl && tk != CXCursor_UnionDecl && tk != CXCursor_ClassDecl)
+        return;
+    StrVec fields = {0};
+    FieldNameCtx fctx = { &fields };
+    clang_visitChildren(td, field_name_cb, &fctx);
+    if (fields.len == 0) {
+        sv_free(&fields);
+        return;
+    }
+    FiScan scan = { init, &fields, {0}, 0, 0 };
+    clang_visitChildren(init, fi_scan_cb, &scan);
+    fi_flush(&scan);
+    sv_free(&fields);
+}
+
+/* 间接调用点解析到初始化候选时生产边；返回 1 表示已产出（跳过 unresolved）。 */
+static int emit_init_candidate_edges(const char *caller, const char *raw,
+                                     char *file, unsigned line, unsigned col) {
+    StrVec cand = {0};
+    resolve_init_targets(raw, &cand);
+    if (cand.len == 0) {
+        sv_free(&cand);
+        return 0;
+    }
+    char *pts = strvec_json(&cand);
+    for (size_t i = 0; i < cand.len; i++) {
+        Edge *e = new_edge();
+        e->callerUsr = strdup(caller);
+        e->calleeUsr = strdup(cand.items[i]);
+        e->kind = strdup("indirect-svf");
+        e->file = strdup(file);
+        e->line = line;
+        e->col = col;
+        e->pointsToSet = pts ? strdup(pts) : NULL;
+    }
+    free(pts);
+    sv_free(&cand);
+    return 1;
+}
+static void collect_entry_hints(CXCursor varDecl, const char *tableUsr,
+                                const char *tableName, const char *file,
+                                unsigned line) {
+    CXCursor init = clang_Cursor_getVarDeclInitializer(varDecl);
+    if (clang_Cursor_isNull(init)) return;
+    StrVec out = {0};
+    clang_visitChildren(init, init_ref_cb, &out);
+    for (size_t i = 0; i < out.len; i++) {
+        int dup = 0;
+        for (size_t j = 0; j < nhints; j++) {
+            if (strcmp(hints[j].funcUsr, out.items[i]) == 0 &&
+                hints[j].tableUsr && strcmp(hints[j].tableUsr, tableUsr) == 0) {
+                dup = 1;
+                break;
+            }
+        }
+        if (dup) continue;
+        EntryHint *h = new_hint();
+        h->funcUsr = strdup(out.items[i]);
+        h->tableUsr = strdup(tableUsr ? tableUsr : "");
+        h->tableName = strdup(tableName ? tableName : "");
+        h->file = strdup(file ? file : "");
+        h->line = line;
+    }
+    sv_free(&out);
+}
+
+/* C-05：模板实参。实例化函数用 clang_Cursor_getNumTemplateArguments 取 typed/integral 实参；
+ * 模板模式（语义父为 FunctionTemplate/ClassTemplate）取模板形参名（如 T）。 */
+static enum CXChildVisitResult tparam_cb(CXCursor c, CXCursor parent, CXClientData d) {
+    (void)parent;
+    StrVec *v = (StrVec *)d;
+    enum CXCursorKind k = clang_getCursorKind(c);
+    if (k == CXCursor_TemplateTypeParameter || k == CXCursor_NonTypeTemplateParameter ||
+        k == CXCursor_TemplateTemplateParameter) {
+        CXString s = clang_getCursorSpelling(c);
+        const char *cs = clang_getCString(s);
+        if (cs && cs[0]) sv_push(v, cs);
+        clang_disposeString(s);
+    }
+    return CXChildVisit_Continue;
+}
+
+static char *template_args_json(CXCursor c) {
+    StrVec parts = {0};
+    int n = clang_Cursor_getNumTemplateArguments(c);
+    for (int i = 0; i < n; i++) {
+        enum CXTemplateArgumentKind kind = clang_Cursor_getTemplateArgumentKind(c, i);
+        char buf[1024];
+        if (kind == CXTemplateArgumentKind_Type) {
+            CXType t = clang_Cursor_getTemplateArgumentType(c, i);
+            CXString ts = clang_getTypeSpelling(t);
+            const char *sp = clang_getCString(ts);
+            if (!sp) sp = "";
+            snprintf(buf, sizeof buf, "%s", sp);
+            sv_push(&parts, buf);
+            clang_disposeString(ts);
+        } else if (kind == CXTemplateArgumentKind_Integral) {
+            long long v = clang_Cursor_getTemplateArgumentValue(c, i);
+            snprintf(buf, sizeof buf, "%lld", v);
+            sv_push(&parts, buf);
+        }
+    }
+    if (parts.len == 0) {
+        CXCursor p = clang_getCursorSemanticParent(c);
+        enum CXCursorKind pk = clang_getCursorKind(p);
+        if (pk == CXCursor_FunctionTemplate || pk == CXCursor_ClassTemplate ||
+            pk == CXCursor_ClassTemplatePartialSpecialization) {
+            clang_visitChildren(p, tparam_cb, &parts);
+        }
+    }
+    char *json = strvec_json(&parts);
+    sv_free(&parts);
+    return json;
+}
+
+/* typedef / type alias 展开链：返回链 JSON 与底层类型拼写。 */
+static char *typedef_chain_json(CXCursor c, char **underlying) {
+    StrVec out = {0};
+    char *name = xstr(clang_getCursorSpelling(c));
+    sv_push(&out, name);
+    free(name);
+    CXType t = clang_getTypedefDeclUnderlyingType(c);
+    for (int depth = 0; depth < 10; depth++) {
+        if (t.kind == CXType_Invalid) break;
+        char *sp = xstr(clang_getTypeSpelling(t));
+        sv_push(&out, sp);
+        CXCursor tdecl = clang_getTypeDeclaration(t);
+        enum CXCursorKind tk = clang_getCursorKind(tdecl);
+        if (tk == CXCursor_TypedefDecl || tk == CXCursor_TypeAliasDecl) {
+            CXType nt = clang_getTypedefDeclUnderlyingType(tdecl);
+            if (nt.kind != CXType_Invalid && nt.kind != t.kind) {
+                free(sp);
+                t = nt;
+                continue;
+            }
+            if (underlying) *underlying = sp;
+            break;
+        }
+        if (underlying) *underlying = sp;
+        break;
+    }
+    char *json = strvec_json(&out);
+    for (size_t i = 0; i < out.len; i++) free(out.items[i]);
+    free(out.items);
+    return json;
+}
+
+/* 原始（不转义）追加，用于拼接 JSON 语法 */
+static void sb_append_raw(char **buf, size_t *len, size_t *cap, const char *s) {
+    size_t n = strlen(s);
+    if (*len + n + 1 > *cap) {
+        *cap = (*len + n + 1) * 2;
+        *buf = realloc(*buf, *cap);
+    }
+    memcpy(*buf + *len, s, n);
+    *len += n;
+    (*buf)[*len] = '\0';
+}
+
+/* 函数签名规范化 JSON：参数类型/名称列表 + 是否变参。 */
+static char *signature_info_json(CXCursor c) {
+    char *buf = malloc(256);
+    size_t len = 0, cap = 256;
+    buf[0] = '\0';
+    sb_append_raw(&buf, &len, &cap, "{\"params\":[");
+    int n = clang_Cursor_getNumArguments(c);
+    for (int i = 0; i < n; i++) {
+        CXCursor p = clang_Cursor_getArgument(c, i);
+        if (clang_Cursor_isNull(p)) continue;
+        char *pt = xstr(clang_getTypeSpelling(clang_getCursorType(p)));
+        char *pn = xstr(clang_getCursorSpelling(p));
+        if (i) sb_append_raw(&buf, &len, &cap, ",");
+        sb_append_raw(&buf, &len, &cap, "{\"type\":\"");
+        jbuf_put(&buf, &len, &cap, pt);
+        sb_append_raw(&buf, &len, &cap, "\"");
+        if (pn[0]) {
+            sb_append_raw(&buf, &len, &cap, ",\"name\":\"");
+            jbuf_put(&buf, &len, &cap, pn);
+            sb_append_raw(&buf, &len, &cap, "\"");
+        }
+        sb_append_raw(&buf, &len, &cap, "}");
+        free(pt);
+        free(pn);
+    }
+    sb_append_raw(&buf, &len, &cap, "],\"variadic\":");
+    sb_append_raw(&buf, &len, &cap, clang_Cursor_isVariadic(c) ? "true" : "false");
+    sb_append_raw(&buf, &len, &cap, "}");
+    return buf;
+}
+
+/* 宏常量：函数式宏/空宏跳过；kind=Macro，usr=macro:<name>@<file>。 */
+static int build_macro_sym(CXCursor c) {
+    if (clang_Cursor_isMacroFunctionLike(c)) return 0;
+    char *file = NULL;
+    unsigned line, col;
+    if (!loc_of(c, &file, &line, &col)) return 0;
+    if (!is_project_file(file)) {
+        free(file);
+        return 0;
+    }
+    CXSourceRange r = clang_getCursorExtent(c);
+    CXToken *tokens = NULL;
+    unsigned nt = 0;
+    clang_tokenize(g_tu, r, &tokens, &nt);
+    char *name = xstr(clang_getCursorSpelling(c));
+    char *body = NULL;
+    if (nt > 1) {
+        size_t total = 2;
+        for (unsigned i = 1; i < nt; i++) {
+            CXString ts = clang_getTokenSpelling(g_tu, tokens[i]);
+            const char *tc = clang_getCString(ts);
+            if (tc) total += strlen(tc) + 1;
+            clang_disposeString(ts);
+        }
+        body = malloc(total);
+        body[0] = '\0';
+        for (unsigned i = 1; i < nt; i++) {
+            CXString ts = clang_getTokenSpelling(g_tu, tokens[i]);
+            const char *tc = clang_getCString(ts);
+            if (tc && tc[0]) {
+                if (strlen(body)) strcat(body, " ");
+                strcat(body, tc);
+            }
+            clang_disposeString(ts);
+        }
+    }
+    clang_disposeTokens(g_tu, tokens, nt);
+    if (!body || !body[0]) {
+        free(body);
+        free(name);
+        free(file);
+        return 0;
+    }
+    Sym *s = new_sym();
+    char usr[PATH_MAX + 256];
+    snprintf(usr, sizeof(usr), "macro:%s@%s", name, file);
+    s->usr = strdup(usr);
+    s->name = name;
+    s->qualifiedName = strdup(name);
+    s->kind = strdup("Macro");
+    s->file = file;
+    s->line = line;
+    s->col = col;
+    s->endLine = line;
+    s->endCol = col;
+    s->linkage = strdup("none");
+    s->isDefinition = 1;
+    s->isConst = clang_Cursor_isMacroBuiltin(c) ? 0 : 1;
+    s->typeText = body;
+    s->fromMacro = 1;
+    return 1;
+}
+
+/* 位置是否来自宏展开：比较声明名的 spelling 与 expansion 位置
+ * （libclang 对宏展开的声明，spelling 指向宏体内的名字 token）。 */
+static int cursor_from_macro(CXCursor c) {
+    CXSourceLocation loc = clang_getCursorLocation(c);
+    CXFile ef = NULL, sf = NULL;
+    unsigned el = 0, sl = 0, eo = 0, so = 0;
+    clang_getExpansionLocation(loc, &ef, &el, NULL, &eo);
+    clang_getSpellingLocation(loc, &sf, &sl, NULL, &so);
+    if (!ef || !sf) return 0;
+    if (ef != sf || el != sl || eo != so) return 1;
+    return 0;
+}
+
 /* ---------------- CHA ---------------- */
 static int in_set(StrVec *set, const char *usr) {
     for (size_t i = 0; i < set->len; i++)
@@ -785,7 +1367,8 @@ static void cha_targets(Sym *method, StrVec *out) {
         if (!in_set(&class_set, s->parentUsr)) continue;
         char ss[4096];
         snprintf(ss, sizeof(ss), "%s|%s", s->name, s->typeText ? s->typeText : "");
-        if (s->isVirtual && !s->isPureVirtual && strcmp(ss, sig) == 0)
+        if (s->isVirtual && !s->isPureVirtual && strcmp(ss, sig) == 0 &&
+            !in_set(out, s->usr))
             sv_push(out, s->usr);
     }
     if (out->len == 0) sv_push(out, method->usr);
@@ -798,6 +1381,18 @@ typedef struct { int pass; } VisitorData;
 static enum CXChildVisitResult visitor(CXCursor c, CXCursor parent, CXClientData cd) {
     VisitorData *vd = (VisitorData *)cd;
     enum CXCursorKind k = clang_getCursorKind(c);
+
+    /* 性能：系统头/内核头的子树对符号与调用边没有贡献，不下降。
+     * 内核 TU 的系统头子树有十几万游标，是 rxrpc 单 TU 分钟级的来源。 */
+    {
+        char *pfile = NULL;
+        unsigned pline, pcol;
+        if (loc_of(c, &pfile, &pline, &pcol)) {
+            int project = is_project_file(pfile);
+            free(pfile);
+            if (!project) return CXChildVisit_Continue;
+        }
+    }
 
     if (vd->pass == 1) {
         /* 继承边：CXXBaseSpecifier（其 location 在类声明处，通常项目内） */
@@ -820,6 +1415,11 @@ static enum CXChildVisitResult visitor(CXCursor c, CXCursor parent, CXClientData
                 }
             }
             free(bfile);
+            return CXChildVisit_Recurse;
+        }
+
+        if (k == CXCursor_MacroDefinition) {
+            build_macro_sym(c); /* C-05：宏常量节点 */
             return CXChildVisit_Recurse;
         }
 
@@ -892,6 +1492,25 @@ static enum CXChildVisitResult visitor(CXCursor c, CXCursor parent, CXClientData
         } else if (is_function_kind(k) || k == CXCursor_FieldDecl || k == CXCursor_ParmDecl) {
             s->parentUsr = k == CXCursor_ParmDecl ? scope_parent_usr(c) : decl_parent_usr(c);
         }
+        /* C-04：文件作用域变量初始化器里能确定的函数目标 */
+        if (k == CXCursor_VarDecl && !kindOverride) {
+            s->pointsToSet = var_init_targets(c);
+            collect_field_inits(c); /* R-07：字段级初始化候选，供 ops->field() 解析 */
+        }
+        /* C-05：typedef 展开链与底层类型 */
+        if (k == CXCursor_TypedefDecl || k == CXCursor_TypeAliasDecl) {
+            s->typedefChain = typedef_chain_json(c, &s->underlyingType);
+        }
+        /* C-05：函数签名规范化 */
+        if (is_function_kind(k)) {
+            s->signatureInfo = signature_info_json(c);
+            s->templateArgs = template_args_json(c);
+        }
+        /* C-06：操作表注册 → 入口提示 */
+        if (k == CXCursor_VarDecl && !kindOverride && s->pointsToSet) {
+            collect_entry_hints(c, s->usr, s->name, s->file, s->line);
+        }
+        s->fromMacro = cursor_from_macro(c);
         if (is_function_kind(k)) {
             size_t sn = strlen(s->name) + (s->typeText ? strlen(s->typeText) : 0) + 2;
             s->signature = malloc(sn);
@@ -948,20 +1567,22 @@ static enum CXChildVisitResult visitor(CXCursor c, CXCursor parent, CXClientData
                     return CXChildVisit_Recurse;
                 }
             }
-            /* 间接调用（函数指针）：记录未解析点，目标交给 SVF（C-01） */
+            /* 间接调用（函数指针）：先尝试初始化候选（R-07），解析不到才记未解析（C-01） */
             char *raw = NULL;
             const char *reason = classify_indirect(c, &raw);
-            record_unresolved(caller, raw, reason, file, line, col);
+            if (!emit_init_candidate_edges(caller, raw, file, line, col))
+                record_unresolved(caller, raw, reason, file, line, col);
             free(raw);
             free(file);
             return CXChildVisit_Recurse;
         }
         enum CXCursorKind ck = clang_getCursorKind(callee);
         if (!is_function_kind(ck)) {
-            /* 被引用的是变量/参数/字段（经函数指针的调用）：按间接调用归类 */
+            /* 被引用的是变量/参数/字段（经函数指针的调用）：先按初始化候选解析（R-07） */
             char *raw = NULL;
             const char *reason = classify_indirect(c, &raw);
-            record_unresolved(caller, raw, reason, file, line, col);
+            if (!emit_init_candidate_edges(caller, raw, file, line, col))
+                record_unresolved(caller, raw, reason, file, line, col);
             free(raw);
             free(file);
             return CXChildVisit_Recurse;
@@ -989,6 +1610,7 @@ static enum CXChildVisitResult visitor(CXCursor c, CXCursor parent, CXClientData
         if (is_virtual) {
             StrVec targets = {0};
             cha_targets(msym, &targets);
+            char *ptsJson = strvec_json(&targets);
             for (size_t i = 0; i < targets.len; i++) {
                 Edge *e = new_edge();
                 e->callerUsr = strdup(caller);
@@ -997,7 +1619,9 @@ static enum CXChildVisitResult visitor(CXCursor c, CXCursor parent, CXClientData
                 e->file = strdup(file);
                 e->line = line;
                 e->col = col;
+                e->pointsToSet = ptsJson ? strdup(ptsJson) : NULL;
             }
+            free(ptsJson);
             sv_free(&targets);
         } else {
             Edge *e = new_edge();
@@ -1015,6 +1639,503 @@ static enum CXChildVisitResult visitor(CXCursor c, CXCursor parent, CXClientData
     }
 
     return CXChildVisit_Recurse;
+}
+
+/* ---------------- 过程内 def-use（C-03） ---------------- */
+static void json_escape(const char *s);
+
+typedef struct {
+    char *funcUsr, *varUsr, *varName, *kind, *file, *stmtKind, *baseVar, *fieldText;
+    unsigned line, col;
+} DataFlow;
+
+static DataFlow *dfs = NULL;
+static size_t ndfs = 0, cdfs = 0;
+
+static DataFlow *new_df(void) {
+    if (ndfs == cdfs) {
+        cdfs = cdfs ? cdfs * 2 : 256;
+        dfs = realloc(dfs, cdfs * sizeof(DataFlow));
+    }
+    DataFlow *d = &dfs[ndfs++];
+    memset(d, 0, sizeof(DataFlow));
+    return d;
+}
+
+/* 简单字符串集合（去重 / 标记写入侧） */
+typedef struct {
+    char **keys;
+    size_t cap, len;
+} StrSet;
+
+static unsigned long str_hash(const char *s) {
+    unsigned long h = 5381;
+    while (*s) h = h * 33 + (unsigned char)(*s++);
+    return h;
+}
+
+static int sset_has(const StrSet *s, const char *k) {
+    if (!s->cap || !k) return 0;
+    size_t i = str_hash(k) % s->cap;
+    while (s->keys[i]) {
+        if (strcmp(s->keys[i], k) == 0) return 1;
+        i = (i + 1) % s->cap;
+    }
+    return 0;
+}
+
+static void sset_grow(StrSet *s) {
+    size_t ncap = s->cap ? s->cap * 2 : 1024;
+    char **nk = calloc(ncap, sizeof(char *));
+    for (size_t i = 0; i < s->cap; i++) {
+        if (!s->keys[i]) continue;
+        size_t j = str_hash(s->keys[i]) % ncap;
+        while (nk[j]) j = (j + 1) % ncap;
+        nk[j] = s->keys[i];
+    }
+    free(s->keys);
+    s->keys = nk;
+    s->cap = ncap;
+}
+
+static void sset_add(StrSet *s, const char *k) {
+    if (!k) return;
+    if (s->cap == 0 || s->len * 10 >= s->cap * 7) sset_grow(s);
+    size_t i = str_hash(k) % s->cap;
+    while (s->keys[i]) {
+        if (strcmp(s->keys[i], k) == 0) return;
+        i = (i + 1) % s->cap;
+    }
+    s->keys[i] = strdup(k);
+    s->len++;
+}
+
+static StrSet df_seen;
+static StrSet df_write_targets;
+
+/* 游标子节点收集 */
+typedef struct {
+    CXCursor items[256];
+    int n;
+} CursorArr;
+
+static enum CXChildVisitResult collect_child_cb(CXCursor c, CXCursor parent, CXClientData cd) {
+    (void)parent;
+    CursorArr *a = (CursorArr *)cd;
+    if (a->n < 256) a->items[a->n++] = c;
+    return CXChildVisit_Continue;
+}
+
+static void cursor_children(CXCursor c, CursorArr *out) {
+    out->n = 0;
+    clang_visitChildren(c, collect_child_cb, out);
+}
+
+/* 游标 extent 的首/尾 token 拼成的文本（去空白，截断 120 字符） */
+static char *cursor_text(CXCursor c) {
+    CXSourceRange r = clang_getCursorExtent(c);
+    CXFile f = NULL;
+    unsigned so = 0, eo = 0;
+    clang_getExpansionLocation(clang_getRangeStart(r), &f, NULL, NULL, &so);
+    clang_getExpansionLocation(clang_getRangeEnd(r), NULL, NULL, NULL, &eo);
+    if (!f) return NULL;
+    size_t n = 0;
+    const char *content = clang_getFileContents(g_tu, f, &n);
+    if (!content || so >= n) return NULL;
+    if (eo > n) eo = n;
+    if (eo <= so) eo = so + 1;
+
+    char buf[512];
+    size_t m = eo - so < sizeof(buf) - 1 ? eo - so : sizeof(buf) - 1;
+    size_t w = 0;
+    for (size_t i = 0; i < m; i++) {
+        unsigned char ch = (unsigned char)content[so + i];
+        if (ch == '\n' || ch == '\r' || ch == '\t') ch = ' ';
+        if (ch == ' ' && w > 0 && buf[w - 1] == ' ') continue;
+        buf[w++] = (char)ch;
+    }
+    while (w > 0 && buf[w - 1] == ' ') w--;
+    buf[w] = '\0';
+    if (w > 120) {
+        buf[117] = '.';
+        buf[118] = '.';
+        buf[119] = '.';
+        buf[120] = '\0';
+        w = 120;
+    }
+    return strdup(buf);
+}
+
+static int cursor_has_token(CXCursor c, const char *want) {
+    CXSourceRange r = clang_getCursorExtent(c);
+    CXToken *toks = NULL;
+    unsigned n = 0;
+    clang_tokenize(g_tu, r, &toks, &n);
+    int found = 0;
+    for (unsigned i = 0; i < n; i++) {
+        CXString s = clang_getTokenSpelling(g_tu, toks[i]);
+        const char *sp = clang_getCString(s);
+        if (sp && strcmp(sp, want) == 0) found = 1;
+        clang_disposeString(s);
+        if (found) break;
+    }
+    if (toks) clang_disposeTokens(g_tu, toks, n);
+    return found;
+}
+
+static int cursor_first_token_is(CXCursor c, const char *want) {
+    CXSourceRange r = clang_getCursorExtent(c);
+    CXToken *toks = NULL;
+    unsigned n = 0;
+    clang_tokenize(g_tu, r, &toks, &n);
+    int ret = 0;
+    if (n > 0) {
+        CXString s = clang_getTokenSpelling(g_tu, toks[0]);
+        const char *sp = clang_getCString(s);
+        ret = sp && strcmp(sp, want) == 0;
+        clang_disposeString(s);
+    }
+    if (toks) clang_disposeTokens(g_tu, toks, n);
+    return ret;
+}
+
+static int is_data_var_kind(enum CXCursorKind k) {
+    return k == CXCursor_VarDecl || k == CXCursor_ParmDecl ||
+           k == CXCursor_FieldDecl || k == CXCursor_EnumConstantDecl ||
+           k == CXCursor_NonTypeTemplateParameter;
+}
+
+/* 判定赋值语句：返回 0 非赋值，1 普通赋值，2 复合赋值 */
+static int cursor_assignment_kind(CXCursor c) {
+    static const char *compound_ops[] = {"+=", "-=", "*=", "/=", "%=",
+                                         "<<=", ">>=", "&=", "|=", "^="};
+    CXSourceRange r = clang_getCursorExtent(c);
+    CXToken *toks = NULL;
+    unsigned n = 0;
+    clang_tokenize(g_tu, r, &toks, &n);
+    int ret = 0;
+    for (unsigned i = 0; i < n && ret == 0; i++) {
+        CXString s = clang_getTokenSpelling(g_tu, toks[i]);
+        const char *sp = clang_getCString(s);
+        if (sp) {
+            if (strcmp(sp, "=") == 0) {
+                ret = 1;
+            } else {
+                for (size_t j = 0; j < sizeof(compound_ops) / sizeof(compound_ops[0]); j++) {
+                    if (strcmp(sp, compound_ops[j]) == 0) {
+                        ret = 2;
+                        break;
+                    }
+                }
+            }
+        }
+        clang_disposeString(s);
+    }
+    if (toks) clang_disposeTokens(g_tu, toks, n);
+    return ret;
+}
+
+static void df_key(char *out, size_t cap, const char *file, unsigned off) {
+    snprintf(out, cap, "%s|%u", file && file[0] ? file : "", off);
+}
+
+static void df_emit(const char *funcUsr, const char *kind, CXCursor varCursor,
+                    const char *varName, const char *file, unsigned line, unsigned col,
+                    const char *stmtKind, const char *baseVar, const char *fieldText) {
+    char key[PATH_MAX + 256];
+    int hasVar = clang_Cursor_isNull(varCursor) == 0;
+    snprintf(key, sizeof(key), "%s|%s|%s|%s|%u|%u",
+             funcUsr ? funcUsr : "", kind, varName ? varName : "",
+             fieldText ? fieldText : "", line, col);
+    if (sset_has(&df_seen, key)) return;
+    sset_add(&df_seen, key);
+
+    DataFlow *d = new_df();
+    d->funcUsr = strdup(funcUsr ? funcUsr : "");
+    d->kind = strdup(kind);
+    if (hasVar) {
+        d->varUsr = usr_of(clang_getCursorReferenced(varCursor));
+        if (!d->varUsr || !d->varUsr[0]) {
+            free(d->varUsr);
+            d->varUsr = NULL;
+        }
+    }
+    d->varName = varName ? strdup(varName) : NULL;
+    d->file = strdup(file ? file : "");
+    d->line = line;
+    d->col = col;
+    d->stmtKind = stmtKind ? strdup(stmtKind) : NULL;
+    d->baseVar = baseVar ? strdup(baseVar) : NULL;
+    d->fieldText = fieldText ? strdup(fieldText) : NULL;
+}
+
+static void df_exclude_subtree(CXCursor c, const char *file, unsigned off) {
+    char key[PATH_MAX + 32];
+    df_key(key, sizeof(key), file, off);
+    sset_add(&df_write_targets, key);
+    CursorArr kids;
+    cursor_children(c, &kids);
+    for (int i = 0; i < kids.n; i++) {
+        char *kf = NULL;
+        unsigned kl = 0, kc = 0, ko = 0;
+        if (loc_of_off(kids.items[i], &kf, &kl, &kc, &ko) && kf) {
+            df_exclude_subtree(kids.items[i], kf, ko);
+            free(kf);
+        }
+    }
+}
+
+static int df_is_excluded(const char *file, unsigned off) {
+    char key[PATH_MAX + 32];
+    df_key(key, sizeof(key), file, off);
+    return sset_has(&df_write_targets, key);
+}
+
+/* 取表达式（可穿透隐式转换）的 DeclRefExpr 被引用声明 */
+static CXCursor df_declref_target(CXCursor c) {
+    int guard = 0;
+    while (guard++ < 16) {
+        enum CXCursorKind k = clang_getCursorKind(c);
+        if (k == CXCursor_DeclRefExpr) return c;
+        CursorArr kids;
+        cursor_children(c, &kids);
+        if (kids.n == 0) break;
+        c = kids.items[0];
+    }
+    return clang_getNullCursor();
+}
+
+static void df_assignment(CXCursor c, const char *funcUsr, const char *file,
+                          unsigned line, unsigned col, int compound) {
+    CursorArr kids;
+    cursor_children(c, &kids);
+    if (kids.n < 2) return;
+    CXCursor lhs = kids.items[0];
+    enum CXCursorKind lk = clang_getCursorKind(lhs);
+    char *lfile = NULL;
+    unsigned ll = line, lc = col, lo = 0;
+    if (loc_of_off(lhs, &lfile, &ll, &lc, &lo)) {
+        if (lk == CXCursor_DeclRefExpr) {
+            CXCursor target = lhs;
+            char *nm = xstr(clang_getCursorSpelling(target));
+            df_emit(funcUsr, "def", target, nm, file, line, col,
+                    compound ? "compound-assign" : "assign", NULL, NULL);
+            free(nm);
+            df_exclude_subtree(lhs, lfile, lo);
+        } else if (lk == CXCursor_MemberRefExpr) {
+            CursorArr lk2;
+            cursor_children(lhs, &lk2);
+            char *baseText = lk2.n ? cursor_text(lk2.items[0]) : NULL;
+            char *baseName = NULL;
+            if (lk2.n) {
+                CXCursor ref = df_declref_target(lk2.items[0]);
+                if (!clang_Cursor_isNull(ref)) {
+                    char *bn = xstr(clang_getCursorSpelling(ref));
+                    if (bn[0]) baseName = strdup(bn);
+                    free(bn);
+                }
+            }
+            char *fieldText = cursor_text(lhs);
+            df_emit(funcUsr, "write-field", clang_getNullCursor(), baseName, file, line, col,
+                    compound ? "compound-assign" : "assign", baseText, fieldText);
+            free(baseText);
+            free(baseName);
+            free(fieldText);
+            df_exclude_subtree(lhs, lfile, lo);
+        } else if (lk == CXCursor_ArraySubscriptExpr) {
+            CursorArr lk2;
+            cursor_children(lhs, &lk2);
+            char *baseText = lk2.n ? cursor_text(lk2.items[0]) : NULL;
+            char *fieldText = cursor_text(lhs);
+            df_emit(funcUsr, "array-index", clang_getNullCursor(), NULL, file, line, col,
+                    compound ? "compound-assign" : "assign", baseText, fieldText);
+            free(baseText);
+            free(fieldText);
+            df_exclude_subtree(lhs, lfile, lo);
+        }
+        free(lfile);
+    }
+}
+
+static enum CXChildVisitResult df_visitor(CXCursor c, CXCursor parent, CXClientData cd) {
+    (void)parent;
+    (void)cd;
+    enum CXCursorKind k = clang_getCursorKind(c);
+    char *file = NULL;
+    unsigned line, col, off;
+    if (!loc_of_off(c, &file, &line, &col, &off)) return CXChildVisit_Recurse;
+    if (!is_project_file(file)) {
+        /* 性能：def-use 只看项目内代码。头文件子树（内核头动辄十几万游标）
+         * 往下遍历的每个节点都要做 locate/文本切片，是 rxrpc 这类大 TU 的
+         * 主要开销；直接不下降子树。 */
+        free(file);
+        return CXChildVisit_Continue;
+    }
+    char *caller = resolve_caller_by_extent(file, off);
+    if (!caller) {
+        free(file);
+        return CXChildVisit_Recurse;
+    }
+
+    int excluded = df_is_excluded(file, off);
+
+    switch (k) {
+        case CXCursor_BinaryOperator:
+        case CXCursor_CompoundAssignOperator: {
+            int a = cursor_assignment_kind(c);
+            if (a > 0) {
+                df_assignment(c, caller, file, line, col, a == 2);
+            }
+            break;
+        }
+        case CXCursor_VarDecl: {
+            CursorArr kids;
+            cursor_children(c, &kids);
+            int has_init = 0;
+            for (int i = 0; i < kids.n; i++) {
+                enum CXCursorKind ck = clang_getCursorKind(kids.items[i]);
+                if (ck == CXCursor_UnexposedExpr ||
+                    ck == CXCursor_IntegerLiteral || ck == CXCursor_FloatingLiteral ||
+                    ck == CXCursor_StringLiteral || ck == CXCursor_CharacterLiteral ||
+                    ck == CXCursor_DeclRefExpr || ck == CXCursor_CallExpr ||
+                    ck == CXCursor_UnaryOperator || ck == CXCursor_BinaryOperator ||
+                    ck == CXCursor_CXXNewExpr || ck == CXCursor_InitListExpr ||
+                    ck == CXCursor_MemberRefExpr ||
+                    ck == CXCursor_ArraySubscriptExpr || ck == CXCursor_ParenExpr ||
+                    ck == CXCursor_CStyleCastExpr) {
+                    has_init = 1;
+                    break;
+                }
+            }
+            if (has_init) {
+                char *nm = xstr(clang_getCursorSpelling(c));
+                df_emit(caller, "def", c, nm, file, line, col, "decl-init", NULL, NULL);
+                free(nm);
+            }
+            break;
+        }
+        case CXCursor_ParmDecl: {
+            char *nm = xstr(clang_getCursorSpelling(c));
+            if (nm[0]) df_emit(caller, "def", c, nm, file, line, col, "param", NULL, NULL);
+            free(nm);
+            break;
+        }
+        case CXCursor_ReturnStmt: {
+            CursorArr kids;
+            cursor_children(c, &kids);
+            for (int i = 0; i < kids.n; i++) {
+                CXCursor ref = df_declref_target(kids.items[i]);
+                if (!clang_Cursor_isNull(ref)) {
+                    char *nm = xstr(clang_getCursorSpelling(ref));
+                    df_emit(caller, "return", ref, nm, file, line, col, "return", NULL, NULL);
+                    free(nm);
+                }
+            }
+            break;
+        }
+        case CXCursor_UnaryOperator: {
+            if (cursor_first_token_is(c, "*")) {
+                CursorArr kids;
+                cursor_children(c, &kids);
+                CXCursor ref = kids.n ? df_declref_target(kids.items[0]) : clang_getNullCursor();
+                char *refName = NULL;
+                if (!clang_Cursor_isNull(ref)) {
+                    refName = xstr(clang_getCursorSpelling(ref));
+                }
+                char *text = cursor_text(c);
+                df_emit(caller, "deref", ref, refName, file, line, col, "expr", refName, text);
+                free(refName);
+                free(text);
+            }
+            break;
+        }
+        case CXCursor_ArraySubscriptExpr: {
+            if (excluded) break;
+            CursorArr kids;
+            cursor_children(c, &kids);
+            char *baseText = kids.n ? cursor_text(kids.items[0]) : NULL;
+            char *text = cursor_text(c);
+            df_emit(caller, "array-index", clang_getNullCursor(), NULL, file, line, col,
+                    "expr", baseText, text);
+            free(baseText);
+            free(text);
+            break;
+        }
+        case CXCursor_MemberRefExpr: {
+            if (excluded) break;
+            CursorArr kids;
+            cursor_children(c, &kids);
+            char *baseText = kids.n ? cursor_text(kids.items[0]) : NULL;
+            char *baseName = NULL;
+            if (kids.n) {
+                CXCursor ref = df_declref_target(kids.items[0]);
+                if (!clang_Cursor_isNull(ref)) {
+                    char *bn = xstr(clang_getCursorSpelling(ref));
+                    if (bn[0]) baseName = strdup(bn);
+                    free(bn);
+                }
+            }
+            char *text = cursor_text(c);
+            df_emit(caller, "read-field", clang_getNullCursor(), baseName, file, line, col,
+                    "expr", baseText, text);
+            free(baseText);
+            free(baseName);
+            free(text);
+            break;
+        }
+        case CXCursor_CallExpr: {
+            CursorArr kids;
+            cursor_children(c, &kids);
+            for (int i = 1; i < kids.n; i++) {
+                CXCursor ref = df_declref_target(kids.items[i]);
+                if (!clang_Cursor_isNull(ref)) {
+                    char *nm = xstr(clang_getCursorSpelling(ref));
+                    df_emit(caller, "call-arg", ref, nm, file, line, col, "call", NULL, NULL);
+                    free(nm);
+                    char *af = NULL;
+                    unsigned al = 0, ac = 0, ao = 0;
+                    if (loc_of_off(kids.items[i], &af, &al, &ac, &ao) && af) {
+                        char key[PATH_MAX + 32];
+                        df_key(key, sizeof(key), af, ao);
+                        sset_add(&df_write_targets, key);
+                        free(af);
+                    }
+                }
+            }
+            break;
+        }
+        case CXCursor_DeclRefExpr: {
+            if (excluded) break;
+            CXCursor ref = clang_getCursorReferenced(c);
+            if (clang_Cursor_isNull(ref)) break;
+            if (!is_data_var_kind(clang_getCursorKind(ref))) break;
+            char *nm = xstr(clang_getCursorSpelling(ref));
+            if (nm[0]) df_emit(caller, "use", c, nm, file, line, col, "expr", NULL, NULL);
+            free(nm);
+            break;
+        }
+        default:
+            break;
+    }
+
+    /* caller 指向 fn_extents[].usr（全局数组所有），不归本函数释放：
+     * 曾经 free(caller) 会把同一函数的 usr 多次释放，触发 double free。 */
+    free(file);
+    return CXChildVisit_Recurse;
+}
+
+static void emit_dataflow(const DataFlow *d) {
+    putchar('{');
+    printf("\"funcUsr\":"); json_escape(d->funcUsr);
+    if (d->varUsr) { printf(",\"varUsr\":"); json_escape(d->varUsr); }
+    if (d->varName) { printf(",\"varName\":"); json_escape(d->varName); }
+    printf(",\"kind\":"); json_escape(d->kind);
+    printf(",\"file\":"); json_escape(d->file);
+    printf(",\"line\":%u,\"col\":%u", d->line, d->col);
+    if (d->stmtKind) { printf(",\"stmtKind\":"); json_escape(d->stmtKind); }
+    if (d->baseVar) { printf(",\"baseVar\":"); json_escape(d->baseVar); }
+    if (d->fieldText) { printf(",\"fieldText\":"); json_escape(d->fieldText); }
+    putchar('}');
 }
 
 /* ---------------- JSON 输出 ---------------- */
@@ -1060,6 +2181,12 @@ static void emit_symbol(const Sym *s) {
     if (s->isPureVirtual) printf(",\"isPureVirtual\":true");
     if (s->isStaticMethod) printf(",\"isStaticMethod\":true");
     if (s->parentUsr) { printf(",\"parentUsr\":"); json_escape(s->parentUsr); }
+    if (s->pointsToSet) { printf(",\"pointsToSet\":"); fputs(s->pointsToSet, stdout); }
+    if (s->fromMacro) printf(",\"fromMacro\":true");
+    if (s->underlyingType) { printf(",\"underlyingType\":"); json_escape(s->underlyingType); }
+    if (s->typedefChain) { printf(",\"typedefChain\":"); fputs(s->typedefChain, stdout); }
+    if (s->signatureInfo) { printf(",\"signatureInfo\":"); fputs(s->signatureInfo, stdout); }
+    if (s->templateArgs) { printf(",\"templateArgs\":"); fputs(s->templateArgs, stdout); }
     putchar('}');
 }
 
@@ -1074,6 +2201,7 @@ static void emit_edge(const Edge *e) {
     printf(",\"confidence\":\"%s\"", conf);
     printf(",\"callSite\":{\"file\":"); json_escape(e->file);
     printf(",\"line\":%u,\"col\":%u}", e->line, e->col);
+    if (e->pointsToSet) { printf(",\"pointsToSet\":"); fputs(e->pointsToSet, stdout); }
     putchar('}');
 }
 
@@ -1122,6 +2250,92 @@ static void emit_inherit(const Inherit *ih) {
     printf(",\"access\":"); json_escape(ih->access);
     if (ih->isVirtual) printf(",\"isVirtual\":true");
     putchar('}');
+}
+
+/* C-05：宏常量扫描。libclang 只有在 DetailedPreprocessingRecord 下才把
+ * #define 暴露为 CXCursor_MacroDefinition，而该选项会让内核级 TU 慢 50 倍以上，
+ * 因此改为直接扫描项目根目录下的 .c/.h 文本：#define NAME(…（函数式）不建节点，
+ * 其余（对象式，含 include guard）都建 kind=Macro 节点。 */
+static void scan_file_macros(const char *path) {
+    FILE *fp = fopen(path, "r");
+    if (!fp) return;
+    char *line = NULL;
+    size_t cap = 0;
+    ssize_t n;
+    unsigned lineno = 0;
+    while ((n = getline(&line, &cap, fp)) >= 0) {
+        (void)n;
+        lineno++;
+        char *p = line;
+        while (*p == ' ' || *p == '\t') p++;
+        if (strncmp(p, "#define", 7) != 0) continue;
+        p += 7;
+        while (*p == ' ' || *p == '\t') p++;
+        if (!(isalpha((unsigned char)*p) || *p == '_')) continue;
+        char *name = p;
+        while (*p && (isalnum((unsigned char)*p) || *p == '_')) p++;
+        size_t nlen = (size_t)(p - name);
+        if (nlen == 0 || nlen >= 256) continue;
+        if (*p == '(') continue; /* 函数式宏：不建节点 */
+        char *val = p;
+        while (*val == ' ' || *val == '\t') val++;
+        char *vend = val + strlen(val);
+        while (vend > val && (vend[-1] == '\n' || vend[-1] == '\r' || vend[-1] == ' ' || vend[-1] == '\t'))
+            *--vend = '\0';
+        char nm[256];
+        memcpy(nm, name, nlen);
+        nm[nlen] = '\0';
+        char usr[PATH_MAX + 320];
+        snprintf(usr, sizeof(usr), "macro:%s@%s", nm, path);
+        if (find_sym_by_usr(usr)) continue;
+        Sym *s = new_sym();
+        s->usr = strdup(usr);
+        s->name = strdup(nm);
+        s->qualifiedName = strdup(nm);
+        s->kind = strdup("Macro");
+        s->file = strdup(path);
+        s->line = lineno;
+        s->col = (unsigned)(name - line) + 1;
+        s->linkage = strdup("none");
+        s->typeText = strdup(val);
+        s->isDefinition = 1;
+        s->fromMacro = 1;
+    }
+    free(line);
+    fclose(fp);
+}
+
+static void scan_dir_macros(const char *dir) {
+    DIR *d = opendir(dir);
+    if (!d) return;
+    struct dirent *ent;
+    while ((ent = readdir(d)) != NULL) {
+        if (!strcmp(ent->d_name, ".") || !strcmp(ent->d_name, "..")) continue;
+        if (!strcmp(ent->d_name, ".git") || !strcmp(ent->d_name, ".luoshu") ||
+            !strcmp(ent->d_name, "work"))
+            continue;
+        char path[PATH_MAX];
+        snprintf(path, sizeof(path), "%s/%s", dir, ent->d_name);
+        struct stat st;
+        if (lstat(path, &st)) continue;
+        if (S_ISDIR(st.st_mode)) {
+            scan_dir_macros(path);
+            continue;
+        }
+        if (!S_ISREG(st.st_mode)) continue;
+        const char *dot = strrchr(ent->d_name, '.');
+        if (!dot) continue;
+        if (strcmp(dot, ".c") != 0 && strcmp(dot, ".h") != 0 &&
+            strcmp(dot, ".cpp") != 0 && strcmp(dot, ".cc") != 0 &&
+            strcmp(dot, ".cxx") != 0 && strcmp(dot, ".hpp") != 0)
+            continue;
+        scan_file_macros(path);
+    }
+    closedir(d);
+}
+
+static void scan_project_macros(void) {
+    if (project_root_len) scan_dir_macros(project_root);
 }
 
 int main(int argc, char **argv) {
@@ -1181,9 +2395,11 @@ int main(int argc, char **argv) {
     }
 
     CXIndex idx = clang_createIndex(0, 0);
+    double t0 = now_sec();
     CXTranslationUnit tu = NULL;
     enum CXErrorCode ec = clang_parseTranslationUnit2(
-        idx, source, cc_args, nflag, NULL, 0, CXTranslationUnit_KeepGoing, &tu);
+        idx, source, cc_args, nflag, NULL, 0,
+        CXTranslationUnit_KeepGoing, &tu);
     if (ec != CXError_Success || !tu) {
         fprintf(stderr, "luoshu-extract: parse error code %d for %s\n", (int)ec, source);
         clang_disposeIndex(idx);
@@ -1193,6 +2409,10 @@ int main(int argc, char **argv) {
 
     CXCursor root = clang_getTranslationUnitCursor(tu);
     g_tu = tu;
+    collect_diagnostics(tu);
+    stage_log("parse", t0);
+    scan_project_macros(); /* C-05：宏常量节点（不依赖 DetailedPreprocessingRecord） */
+    stage_log("macros", t0);
     {
         char rp2[PATH_MAX];
         if (realpath(source, rp2)) {
@@ -1204,8 +2424,12 @@ int main(int argc, char **argv) {
     VisitorData vd;
     vd.pass = 1;
     clang_visitChildren(root, visitor, &vd);
+    stage_log("pass1", t0);
     vd.pass = 2;
     clang_visitChildren(root, visitor, &vd);
+    stage_log("pass2", t0);
+    clang_visitChildren(root, df_visitor, NULL);
+    stage_log("dataflow", t0);
 
     printf("{\"symbols\":[");
     for (size_t i = 0; i < nsyms; i++) {
@@ -1231,6 +2455,34 @@ int main(int argc, char **argv) {
     for (size_t i = 0; i < nbindings; i++) {
         if (i) putchar(',');
         emit_binding(&bindings[i]);
+    }
+    printf("],\"dataFlows\":[");
+    for (size_t i = 0; i < ndfs; i++) {
+        if (i) putchar(',');
+        emit_dataflow(&dfs[i]);
+    }
+    printf("],\"entryHints\":[");
+    for (size_t i = 0; i < nhints; i++) {
+        if (i) putchar(',');
+        putchar('{');
+        printf("\"funcUsr\":"); json_escape(hints[i].funcUsr ? hints[i].funcUsr : "");
+        printf(",\"tableUsr\":"); json_escape(hints[i].tableUsr ? hints[i].tableUsr : "");
+        printf(",\"tableName\":"); json_escape(hints[i].tableName ? hints[i].tableName : "");
+        printf(",\"file\":"); json_escape(hints[i].file ? hints[i].file : "");
+        printf(",\"line\":%u}", hints[i].line);
+    }
+    printf("]");
+    /* R-04a：解析状态与诊断摘要（错误不静默，正常 TU 不变） */
+    printf(",\"status\":");
+    json_escape(has_parse_error ? "parse-error" : "ok");
+    printf(",\"diagnostics\":[");
+    for (int di = 0; di < ndiag_recs; di++) {
+        if (di) putchar(',');
+        printf("{\"severity\":%d,\"file\":", diag_recs[di].severity);
+        json_escape(diag_recs[di].file ? diag_recs[di].file : "");
+        printf(",\"line\":%u,\"col\":%u,\"message\":", diag_recs[di].line, diag_recs[di].col);
+        json_escape(diag_recs[di].message ? diag_recs[di].message : "");
+        putchar('}');
     }
     printf("]}\n");
 
