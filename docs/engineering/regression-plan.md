@@ -52,7 +52,7 @@ core（类型/图/查询，无内部依赖）
   5. 空图、单符号图、重复边输入不崩溃；
   6. 输出排序稳定（同一输入两次结果一致）。
 - **运行命令**：`node scripts/regression/run.mjs --layer core`；排查单个文件用 `node --import tsx --test <文件>`。
-- **通过判据**：用例数 > 0、TAP 报告 `# fail 0`、进程退出码 0。当前基线为 0 用例（EMPTY，见第 6 节），由卡 8 补齐后该判据才真正生效。
+- **通过判据**：用例数 > 0、TAP 报告 `# fail 0`、进程退出码 0。当前仍为 0 用例（EMPTY，见第 6 节），核心模块测试待后续卡补齐（R-01 收窄口径：核心模块 + e2e，暂不设覆盖率 ≥70% 的门槛）。
 - **失败处理**：立即停止，不跑 store/svf/cli/e2e；先按单文件复跑缩小范围。
 
 ### 3.2 extractor 解析层
@@ -137,7 +137,7 @@ node scripts/regression/run.mjs --layer all
 node scripts/regression/run.mjs
 ```
 
-在 WSL 的仓库根目录运行（Windows 侧无 node_modules；环境要求见第 6 节）。脚本只依赖 Node 内置模块与仓库已有 devDependency（tsx），不新增依赖。
+在 WSL 的仓库根目录运行（Windows 侧无 node_modules；环境要求见第 6 节）。脚本只依赖 Node 内置模块与仓库已有 devDependency（tsx），不新增依赖。CI（`.github/workflows/ci.yml`）与本地 `pnpm ci` 都调用同一条命令，保证两处语义一致。
 
 ### 4.2 输出与退出码
 
@@ -160,7 +160,7 @@ node scripts/regression/run.mjs
 
 ### 4.4 EMPTY 与 SKIP 的语义
 
-- **EMPTY**：该层既没有测试文件、也没有冒烟步骤（当前 core/extractor/store/svf 即如此）。计为「无测试」，不算失败，但汇总里 `EMPTY=<n>` 必须显式可见；note 写明由哪张卡补齐。
+- **EMPTY**：该层既没有测试文件、也没有冒烟步骤（当前仅 core 层如此，见第 6 节）。计为「无测试」，不算失败，但汇总里 `EMPTY=<n>` 必须显式可见；note 写明由哪张卡补齐。
 - 有冒烟步骤但没有单元测试的层（当前 cli）状态为 PASS/FAIL，note 注明「无单元测试…；已跑 N 个冒烟步骤」，避免把「没测试」误读为「测过了」。
 - **SKIP**：环境缺失（如无 SVF 工具链）导致必须跳过的步骤，在 note 写明原因；不能伪装成 PASS。当前入口对 svf 未内置 SKIP 分支（该层尚无测试），卡 7 落地时一并补。
 
@@ -169,46 +169,40 @@ node scripts/regression/run.mjs
 - 每层单元测试 10 分钟超时；e2e 的 index 5 分钟，其余查询各 2 分钟。超时按失败处理，原因写「被信号终止」。
 - e2e 只在系统临时目录建图，成功后删除，保证仓库内 `examples/demo/.luoshu/` 不被改写；失败保留临时目录供复跑。
 
-## 5. 与既有 test/typecheck 的关系
+## 5. 与既有 test/typecheck 和 CI 门禁的关系
 
-本卡不改现有语义：
+- `pnpm test` 已是全包扫描（`tsx --test "packages/*/test/*.test.ts"`），不再只扫 core 的空跑；
+- `pnpm typecheck` 仍为 `tsc --noEmit -p packages/cli/tsconfig.json`（覆盖 cli 及其导入链；未导入的包不在本次类型检查内，测试文件的类型由各测试运行时保证）；
+- 门禁已固化为 `.github/workflows/ci.yml`：push（main、release/**）与 PR 上按序执行 `pnpm install --frozen-lockfile` → `pnpm typecheck` → `pnpm test` → `node scripts/regression/run.mjs --layer all` → `node scripts/check-docs.mjs`，任一步失败即整条流水线失败；
+- `package.json` 的 `ci` 脚本等价于上述五步（含 install），本地在仓库根目录执行 `pnpm run ci` 即可复跑同一套门禁；其余脚本行为未改动。注意：`pnpm ci` 是 pnpm 的保留命令名，会打印 `ERR_PNPM_CI_NOT_IMPLEMENTED` 且退出码为 0，不能当作门禁使用，统一用 `pnpm run ci`。
 
-- `pnpm test` 仍是 `tsx --test packages/core/test/*.test.ts`（当前 0 用例空跑、退出码 0）；
-- `pnpm typecheck` 仍是 `tsc --noEmit -p packages/cli/tsconfig.json`；
-- 本卡只新增 `scripts/regression/` 与本文，未改 `package.json`。
+## 6. 基线（2026-12-03 真跑，HEAD 90d399d）
 
-建议的门禁命令（本地或后续 CI）：
-
-```bash
-pnpm typecheck && node scripts/regression/run.mjs --layer all
-```
-
-若要把回归入口固化进 `package.json`（如新增 `"regression": "node scripts/regression/run.mjs"`），需要 PMO 另开卡；本卡已把该需求写入第 9 节 Q-4。
-
-## 6. 基线（2026-12-03 真跑）
-
-环境：WSL Ubuntu 24.04.2 LTS，Node v22.17.0，pnpm 10.34.9，仓库 HEAD `95d31e5`。下表是 2026-12-03 20:29 的一次 `--layer all` 实测；20:09 首跑时卡 7 的测试尚未合入，extractor/store/svf 记为 EMPTY，合入后已变为 PASS（变化过程见本节说明 2）。
+环境：WSL Ubuntu 24.04.2 LTS，Node v22.17.0，pnpm 10.34.9。在 `git worktree` 检出的干净 HEAD `90d399d` 上逐条执行 CI 五步（2026-12-03 21:22 起），不包含卡 14/15/18 等尚未合入的在途改动。
 
 | 层 | 单元测试文件 | 用例数 | 步骤 | 耗时 | 状态 | 备注 |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 0 | 0 | 0 | 6 ms | EMPTY | 卡 8 补 R-02 查询层测试 |
-| extractor | 1 | 5 | 0 | 804 ms | PASS | 卡 7 的 C-01/C-02 解析层测试 |
-| store | 1 | 3 | 0 | 601 ms | PASS | 卡 7 的 schema/写入/读取/迁移测试 |
-| svf | 1 | 3 | 0 | 574 ms | PASS | 卡 7 的间接调用点测试 |
-| cli | 1 | 15 | 2 个冒烟 | 10373 ms | PASS | 卡 8 的 JSON/NDJSON 测试 + help/未知命令冒烟 |
-| e2e | 0 | 0 | 6 步 | 4746 ms | PASS | index→stats→symbols→callees→callers 均通过 |
-| all | 4 | 26 | 8 步 | 17104 ms | PASS（EMPTY=1） | 六层顺序执行，无失败 |
+| core | 0 | 0 | 0 | 22 ms | EMPTY | 核心模块测试仍缺，R-01 收窄后由后续卡补齐 |
+| extractor | 1 | 5 | 0 | 1115 ms | PASS | 卡 7 的 C-01/C-02 解析层测试 |
+| store | 1 | 3 | 0 | 1075 ms | PASS | 卡 7 的 schema/写入/读取/迁移测试 |
+| svf | 1 | 3 | 0 | 1209 ms | PASS | 卡 7 的间接调用点测试 |
+| cli | 1 | 15 | 2 个冒烟 | 26083 ms | PASS | 卡 8 的 JSON/NDJSON 测试 + help/未知命令冒烟 |
+| e2e | 0 | 0 | 6 步 | 9792 ms | PASS | index→stats→symbols→callees→callers 均通过 |
+| all | 4 | 26 | 8 步 | 39296 ms | PASS（EMPTY=1） | 六层顺序执行，无失败 |
 
-附带：2026-12-03 20:30 `pnpm typecheck` 退出码 0、`pnpm test` 26 用例全过（`# pass 26 / # fail 0`）。20:10 前后卡 7/8 的在途改动（`packages/core/src/types.ts` 新增 `confidence`、`unresolvedCalls`、`paramBindings` 等必填字段而 clang/svf/cli 尚未同步）曾使工作区 typecheck 短时失败，合入后已恢复，与本卡产物无关。
-
-注意：本基线是在 HEAD `95d31e5` 加上卡 7/8 当时在途改动的工作区上跑出的；这些改动会改变测试文件、CLI 输出乃至层内用例数。重跑时以实际输出为准，本表只用于对照量级与状态语义。
+同一轮附带的门禁结果：`pnpm install --frozen-lockfile` 679 ms、`pnpm typecheck` 退出码 0、`pnpm test` 26 用例全过（`# pass 26 / # fail 0`）、`node scripts/check-docs.mjs` 输出「通过：9 篇受检文档」退出码 0。
 
 说明：
 
-1. **本表是快照，不是承诺**。卡 7/8 合入测试后，core/extractor/store/svf/cli 的用例数会从 0 变为 >0，状态从 EMPTY/「仅冒烟」变为 PASS；届时重跑 `--layer all` 并更新本表。基线数字用于：判断「0 用例」是缺测试而不是测试被跳过；对比 e2e 的 demo 规模（20:29 卡 7 重新索引后 69 符号、26 条边；20:16 为 60 符号、24 条边）是否变化。
-2. **入口会自动发现新测试，无需改动**。20:16 卡 8 的 CLI 测试文件进入工作区，cli 层自动从 EMPTY 变为 `PASS tests=15`；20:29 卡 7 的 extractor/store/svf 测试进入，三层自动变为 `PASS tests=5/3/3`。这正是层内用例数随卡推进而变化的原因。
+1. **基线写明 HEAD 与时间，只是快照，不是承诺**。卡 14/15/18 合入后，core/svf/cli 等层的用例数、耗时与 EMPTY 数都可能变化，届时由 `.github/workflows/ci.yml` 在 CI 上实跑重测并更新本表，本表不用于判断合入后的好坏。
+2. **未纳入本门禁的模块**（明确列出，避免把「门禁绿」误读为全覆盖）：
+   - 插件包：当前仓库没有独立插件包，若后续新增，需在 `scripts/regression/run.mjs` 的层映射里登记；
+   - Windows 原生路径：R-10 未实现，抽取器构建与 SVF 桥接只在 Linux/WSL 验证；
+   - 增量索引：R-03 未实现，回归只覆盖全量索引；
+   - SVF 真链路的间接调用质量：由卡 10/11 的 rxrpc 专项脚本与基线报告覆盖，不在六层门禁内；
+   - MCP/LSP 等外部协议：R-09 未实现。
 3. 耗时是单次运行的层级墙钟时间（含 node/tsx 启动），只用于量级对比，不作性能指标。
-4. e2e 在临时目录建图，仓库内 `.luoshu/` 未被改写（20:16 复测：`examples/demo/.luoshu/default.graph.db` 运行前后 md5 一致）。
+4. e2e 在临时目录建图，成功即清理（本次实测 `[regression] e2e 临时目录已清理：/tmp/luoshu-regression-e2e-D9PsY1`），仓库内 `.luoshu/` 未被改写。
 
 ## 7. 失败注入自检（验收复核用）
 
@@ -253,14 +247,16 @@ EXIT=1
 
 | 层 | 补齐卡 | 补齐内容 |
 | --- | --- | --- |
-| core | 卡 8 | `--json`/`--ndjson` 下的查询语义、字段稳定性、空值表示 |
-| extractor | 卡 7 | C-01 未解析调用点与置信度、C-02 实参↔形参绑定、符号父作用域 |
-| store | 卡 7 | schema 迁移、旧库打开提示/只读降级、写入回滚 |
-| svf | 卡 7 | 间接边合并去重、置信度字段、无工具链降级 |
-| cli | 卡 8 | 退出码 0/2/1、JSON/NDJSON 输出、人类可读输出不变 |
-| e2e | 卡 10/11 | rxrpc 全量语料上的最终验证（本层只跑 demo 冒烟，不承担大语料） |
+| core | 后续卡（R-01 收窄项） | 核心模块（查询/图/合并）测试；当前仍是 EMPTY |
+| extractor | 卡 7（已合入） | C-01 未解析调用点与置信度、C-02 实参↔形参绑定、符号父作用域 |
+| store | 卡 7（已合入） | schema 迁移、旧库打开提示/只读降级、写入回滚 |
+| svf | 卡 7（已合入） | 间接边合并去重、置信度字段、无工具链降级 |
+| cli | 卡 8（已合入） | 退出码 0/2/1、JSON/NDJSON 输出、人类可读输出不变 |
+| e2e | 卡 10/11（已完成） | rxrpc 全量语料上的最终验证（本层只跑 demo 冒烟，不承担大语料） |
 
-命名差异说明：卡 7 的写作用域写的是 `packages/extractor/`，但仓库现有解析包是 `packages/clang/`（无 `extractor` 目录）。入口对两个路径都扫描：若卡 7 新建 `packages/extractor`，其测试自动纳入 extractor 层，无需改入口；若测试写在 `packages/clang/test`，同样会被扫到。是否需要把包改名，留给卡 7 与 PMO 决定。
+门禁固化：卡 19 已把上述流程接进 `.github/workflows/ci.yml`，并在 `package.json` 增加 `ci` 脚本；回归入口 `scripts/regression/run.mjs` 本身未改动。
+
+命名差异说明：卡 7 的写作用域写的是 `packages/extractor/`，但仓库实际解析包是 `packages/clang/`（没有 `extractor` 目录）。入口对两个路径都扫描：若后续新建 `packages/extractor`，其测试自动纳入 extractor 层；测试写在 `packages/clang/test` 同样会被扫到。是否需要把包改名，留给 PMO 决定。
 
 ## 9. 待决问题（≤5 条，各带推荐答案）
 
@@ -276,12 +272,13 @@ EXIT=1
 选项：A. 强制；B. 同时接受 `src/**/*.test.ts`。
 推荐 **B**（入口现已这样实现）：库测试放 `test/`，需要与源码同置的测试放 `src/`，避免为了目录规范搬动测试；但同一包内不要两种混用。
 
-**Q-4 是否在 `package.json` 增加 `regression` 入口？**
-推荐：加，命令 `"regression": "node scripts/regression/run.mjs"`。但本卡写作用域不含 `package.json`，建议 PMO 补一张一行卡（或与卡 8 的 CLI 脚本改动合并）。
+**Q-4 是否在 `package.json` 增加回归入口？**
+已落地：卡 19 在 `package.json` 增加 `ci` 脚本（`pnpm install --frozen-lockfile` → `pnpm typecheck` → `pnpm test` → `node scripts/regression/run.mjs --layer all` → `node scripts/check-docs.mjs`），并在 `.github/workflows/ci.yml` 固化为 push/PR 门禁；未单独增加 `regression` 脚本，单层排查仍直接用 `node scripts/regression/run.mjs --layer <层>`。
 
 **Q-5 失败退出码与 CLI 现有约定（0/2/1）是否保持一致？**
 推荐：保持 0 成功、1 失败、2 参数错误，与 `packages/cli/src/main.ts` 一致，便于流水线统一判断。
 
 ## 10. 变更记录
 
+- 2026-12-03 v0.2（draft，卡 19）：按 HEAD `90d399d` 重测六层基线（core EMPTY、其余五层 PASS，all 26 用例 39296 ms）；新增「未纳入模块」清单与 R-01 收窄口径（核心模块 + e2e，暂不设覆盖率门槛）；门禁接入 `.github/workflows/ci.yml` 与 `package.json` 的 `ci` 脚本；回答 Q-4。
 - 2026-12-03 v0.1（draft）：初版。六层边界、run.mjs 入口、真跑基线、失败注入自检；等待白砚验收。

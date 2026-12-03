@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit -p packages/cli/tsconfig.json",
     "test": "tsx --test \"packages/*/test/*.test.ts\"",
     "cli": "tsx packages/cli/src/main.ts",
-    "docs:check": "node scripts/check-docs.mjs"
+    "docs:check": "node scripts/check-docs.mjs",
+    "ci": "pnpm install --frozen-lockfile && pnpm typecheck && pnpm test && node scripts/regression/run.mjs --layer all && node scripts/check-docs.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

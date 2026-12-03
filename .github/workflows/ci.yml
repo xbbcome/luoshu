@@ -1,0 +1,64 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - 'release/**'
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: 分层回归与文档校验
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 安装 clang-18 与 libclang-18-dev
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-18 llvm-18 libclang-18-dev
+
+      - name: 构建 libclang 抽取器
+        run: |
+          gcc -O2 -I/usr/lib/llvm-18/include \
+            packages/clang/native/luoshu-extract.c \
+            -L/usr/lib/llvm-18/lib -lclang-18 \
+            -Wl,-rpath,/usr/lib/llvm-18/lib \
+            -o packages/clang/native/luoshu-extract
+          packages/clang/native/luoshu-extract --version
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 类型检查
+        run: pnpm typecheck
+
+      - name: 单元测试
+        run: pnpm test
+
+      - name: 分层回归（六层）
+        run: node scripts/regression/run.mjs --layer all
+
+      - name: 文档合规校验
+        run: node scripts/check-docs.mjs
