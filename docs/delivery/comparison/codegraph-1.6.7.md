@@ -1,3 +1,19 @@
+---
+title: 与 codegraph 1.6.7 的同语料对比
+status: active
+owner: 承宇（架构）
+reviewers: [白砚]
+updated: 2026-12-03
+scope: 洛书 0.1.0 与 codegraph 1.6.7（extraction 30）在 rxrpc 语料上的规模、调用边与口径对比
+related: [requirements/2027-Q1.md, delivery/validation/rxrpc.md]
+supersedes: null
+superseded_by: null
+tool: codegraph
+version: 1.6.7
+corpus: rxrpc（Linux 7.4.0-rc5 net/rxrpc）
+commit: 47773f1
+---
+
 # 图谱比对报告：洛书（luoshu）vs codegraph
 
 比对对象：`D:\code-space\rxrpc`（Linux 内核 `net/rxrpc` 子系统，38 个 C 翻译单元）。

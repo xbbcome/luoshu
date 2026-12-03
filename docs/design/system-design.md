@@ -1,3 +1,16 @@
+---
+title: 洛书系统设计
+status: active
+owner: 承宇（架构）
+reviewers: [白砚]
+updated: 2026-12-03
+scope: 系统目标、技术选型、总体架构、数据模型、索引流水线、查询引擎与验证策略
+related: [requirements/2027-Q1.md, guides/usage-guide.md]
+supersedes: null
+superseded_by: null
+code: packages/{core,clang,svf,store,cli}/src
+---
+
 # 洛书 · C/C++ 代码图谱工具 — 设计方案
 
 > 底座：Clang + LLVM + SVF；编排/构建语言：Node.js（TypeScript）
@@ -188,7 +201,13 @@ luoshu-code-ds/
 │   └── cli/       # CLI：index / symbols / callees / callers / chain / reach / stats / toolchain
 ├── .dev/          # 环境构建脚本（LLVM、Node、SVF）
 ├── examples/      # C/C++ 测试语料（覆盖直接/间接/虚/宏/模板/跨TU）
-└── docs/          # 设计文档
+└── docs/          # 文档（迁移后结构）
+    ├── requirements/   # 季度需求清单（2027-Q1.md）
+    ├── design/         # 系统设计（system-design.md，本文件迁移后位置）
+    ├── guides/         # 使用手册（guides/usage-guide.md）
+    ├── delivery/       # 验证、对比与发布交付证据
+    ├── architecture/   # 单题架构决策（预留）
+    └── engineering/    # 文档流程与模板（doc-taxonomy.md）
 ```
 
 ---

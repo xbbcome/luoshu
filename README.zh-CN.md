@@ -98,7 +98,13 @@ packages/
 └── cli/     # CLI 入口与命令
 .dev/        # 环境构建脚本（LLVM/Node/SVF 一键安装、svf-bridge 编译）
 examples/    # C/C++ 测试语料（直接/函数指针/虚函数/宏/模板/重载/跨TU）
-docs/        # 设计文档
+docs/            # 需求/设计/指南/交付/架构/工程规范
+├── requirements/   # 季度需求清单（2027-Q1.md）
+├── design/         # 系统设计（system-design.md）
+├── guides/         # 使用手册（guides/usage-guide.md）
+├── delivery/       # 验证、对比与发布等交付证据
+├── architecture/   # 单题架构决策（预留，新文档放入）
+└── engineering/    # 文档流程与模板（doc-taxonomy.md）
 ```
 
 ---
@@ -128,7 +134,7 @@ pnpm cli index <project> --clang <path>  # 或命令行指定
 
 ## 设计文档
 
-完整方案（诉求拆解 / 选型理由 / 数据模型 / 流水线 / 验证策略）见 [docs/design.md](docs/design.md)。
+完整方案（诉求拆解 / 选型理由 / 数据模型 / 流水线 / 验证策略）见 [docs/design/system-design.md](docs/design/system-design.md)。
 
 ## 许可证
 

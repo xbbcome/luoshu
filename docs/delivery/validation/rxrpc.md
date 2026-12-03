@@ -1,3 +1,18 @@
+---
+title: rxrpc 语料验证报告
+status: active
+owner: 白砚（验收）
+reviewers: [承宇]
+updated: 2026-12-03
+scope: Linux 7.4.0-rc5 net/rxrpc 的规模、召回、精度与间接边限制验证
+related: [requirements/2027-Q1.md]
+supersedes: null
+superseded_by: null
+corpus: rxrpc（Linux 7.4.0-rc5 net/rxrpc，38 TU）
+commit: 47773f1
+toolchain: clang-18 / LLVM 18.1.3 / Node v22.17.0 / SVF 3.4（WPA Andersen）
+---
+
 # rxrpc 验证报告
 
 目标：以 `D:\code-space\rxrpc`（Linux 内核 `net/rxrpc` 子系统，38 个 C 翻译单元）验证洛书代码图谱工具的两大核心诉求——① 函数 + 变量找的全 ② 调用链路准确性与完整性高。

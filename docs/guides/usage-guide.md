@@ -1,3 +1,16 @@
+---
+title: 洛书使用手册
+status: active
+owner: 知微（UX）
+reviewers: [白砚]
+updated: 2026-12-03
+scope: 安装、命令参考、查询用法、已知限制与排障
+related: [design/system-design.md, delivery/validation/rxrpc.md]
+supersedes: null
+superseded_by: null
+cli: luoshu 0.1.0（index/symbols/callees/callers/chain/reach/stats/toolchain）
+---
+
 # 洛书（Luoshu）使用手册
 
 > 面向 C/C++ 场景的代码图谱工具。底座 **Clang + LLVM + SVF**，编排与构建语言 **Node.js（TypeScript）**。
@@ -453,7 +466,7 @@ luoshu index <项目> --svf        # 正常使用，无需网络
 
 ### 12.1 已知限制
 
-- **间接调用受 Andersen 精度限制**：`static const struct` 数组字段内的函数指针、以及调用点不在被索引 TU 内（如内核 workqueue 的 `work->func()`）的间接调用，SVF 可能无法解析。真实内核 rxrpc 验证中 2449 个间接调用点仅解出 121 条边（详见 `docs/validation-rxrpc.md`）。
+- **间接调用受 Andersen 精度限制**：`static const struct` 数组字段内的函数指针、以及调用点不在被索引 TU 内（如内核 workqueue 的 `work->func()`）的间接调用，SVF 可能无法解析。真实内核 rxrpc 验证中 2449 个间接调用点仅解出 121 条边（详见 `docs/delivery/validation/rxrpc.md`）。
 - **外部/系统符号**：项目代码调用的系统头/内核/第三方库函数（如 `refcount_read`、`printf`、`__wake_up`）会以 `isExternal: true` 的轻量符号入图（仅含声明位置与类型），用于消除「悬空调用边」；查询默认隐藏，`--system` 显示。这类符号只描述「调用了它」，不展开其内部实现。
 - **模板实例化**：libclang 抽取器不产出隐式模板实例化的独立符号（`maximum<int>` 等），但调用边完整。
 - **宏函数**：不生成独立符号（`fromMacro` 字段保留但抽取器当前不填充）。
@@ -476,6 +489,6 @@ luoshu index <项目> --svf        # 正常使用，无需网络
 
 ## 附：相关文档
 
-- 设计文档：[docs/design.md](./design.md)
-- 内核 rxrpc 验证报告：[docs/validation-rxrpc.md](./validation-rxrpc.md)
-- 项目总览：[README.md](../README.md)
+- 设计文档：[docs/design/system-design.md](../design/system-design.md)
+- 内核 rxrpc 验证报告：[docs/delivery/validation/rxrpc.md](../delivery/validation/rxrpc.md)
+- 项目总览：[README.md](../../README.md)

@@ -144,7 +144,7 @@ Benchmarked against the Linux kernel **`net/rxrpc`** subsystem (38 C translation
 | Call accuracy | `rxrpc_writable` callers exactly match source call sites (`af_rxrpc.c:64`, `af_rxrpc.c:793`); cross-TU chains verified (`rxrpc_sendmsg → rxrpc_do_sendmsg → rxrpc_send_data → rxrpc_queue_packet`) |
 | Full index time | ~7 minutes on 20 cores (including kernel header preprocessing) |
 
-A detailed report is in [docs/validation-rxrpc.md](docs/validation-rxrpc.md); an independent comparison against another graph tool on the same codebase is in [docs/compare-codegraph.md](docs/compare-codegraph.md).
+A detailed report is in [docs/delivery/validation/rxrpc.md](docs/delivery/validation/rxrpc.md); an independent comparison against another graph tool on the same codebase is in [docs/delivery/comparison/codegraph-1.6.7.md](docs/delivery/comparison/codegraph-1.6.7.md).
 
 ---
 
@@ -159,7 +159,13 @@ packages/
 └── cli/     # CLI entry point and commands
 .dev/        # one-shot environment scripts (LLVM / Node / SVF setup, bridge build)
 examples/    # C/C++ corpus: direct calls, callbacks, virtual dispatch, macros, templates, overloads, cross-TU
-docs/        # design, usage guide, validation and comparison reports
+docs/            # requirements, design, guides, delivery, architecture, engineering
+├── requirements/   # quarterly requirement lists (2027-Q1.md)
+├── design/         # system design (system-design.md)
+├── guides/         # user guides (guides/usage-guide.md)
+├── delivery/       # validation, comparison and release evidence
+├── architecture/   # single-topic architecture decisions (reserved)
+└── engineering/    # documentation process and templates (doc-taxonomy.md)
 ```
 
 ### Building from source
@@ -203,10 +209,10 @@ luoshu toolchain
 
 ## Documentation
 
-- [Design](docs/design.md) — requirements, architecture, data model, pipeline
-- [Usage guide](docs/usage-guide.md) — full command reference and API
-- [rxrpc validation](docs/validation-rxrpc.md) — real-world accuracy/completeness report
-- [Tool comparison](docs/compare-codegraph.md) — head-to-head against another graph engine
+- [Design](docs/design/system-design.md) — requirements, architecture, data model, pipeline
+- [Usage guide](docs/guides/usage-guide.md) — full command reference and API
+- [rxrpc validation](docs/delivery/validation/rxrpc.md) — real-world accuracy/completeness report
+- [Tool comparison](docs/delivery/comparison/codegraph-1.6.7.md) — head-to-head against another graph engine
 
 ## License
 
