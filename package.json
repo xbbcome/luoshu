@@ -13,7 +13,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p packages/cli/tsconfig.json",
     "test": "tsx --test packages/core/test/*.test.ts",
-    "cli": "tsx packages/cli/src/main.ts"
+    "cli": "tsx packages/cli/src/main.ts",
+    "docs:check": "node scripts/check-docs.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
