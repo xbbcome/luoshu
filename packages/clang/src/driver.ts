@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ResolvedCommand } from './compile-commands.js';
@@ -28,6 +28,26 @@ export function resolveClang(clang?: string): string {
 }
 
 /**
+ * 离线包（LUOSHU_HOME 打包环境）下，libclang 不会按二进制位置自动定位 clang 资源目录
+ * （编译期内置路径 /usr/lib/llvm-18/... 在目标机不存在），导致 stddef.h/stdarg.h 等
+ * builtin 头找不到、每个 TU 都带 error 诊断。此处显式传 `-resource-dir`。
+ */
+function resourceDirArgs(): string[] {
+  const home = process.env.LUOSHU_HOME;
+  if (!home) return [];
+  const clangLib = join(home, 'lib', 'clang');
+  try {
+    for (const v of readdirSync(clangLib)) {
+      const dir = join(clangLib, v);
+      if (existsSync(join(dir, 'include', 'stddef.h'))) return ['-resource-dir', dir];
+    }
+  } catch {
+    /* 非打包环境忽略 */
+  }
+  return [];
+}
+
+/**
  * 驱动 clang 生成完整 AST JSON（`-ast-dump=json`）。
  * 这是"符号全量发现 + 直接调用边"的数据来源。
  */
@@ -36,6 +56,7 @@ export async function runAstDump(
   config: ClangConfig,
 ): Promise<RunResult> {
   const args = [
+    ...resourceDirArgs(),
     ...cc.flags,
     '-fsyntax-only',
     '-Xclang',
@@ -66,7 +87,14 @@ export async function runExtract(
   projectRoot: string,
 ): Promise<RunResult> {
   const extractor = findExtractor();
-  const args = ['--project-root', projectRoot, cc.file, '--', ...cc.flags];
+  const args = [
+    '--project-root',
+    projectRoot,
+    cc.file,
+    '--',
+    ...resourceDirArgs(),
+    ...cc.flags,
+  ];
   return exec(extractor, args, { cwd: cc.directory });
 }
 
