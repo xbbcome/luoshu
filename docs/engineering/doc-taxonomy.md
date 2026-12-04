@@ -3,7 +3,7 @@ title: 洛书文档体系与目录归属规范
 status: draft
 owner: 承宇（架构）
 reviewers: [白砚]
-updated: 2026-12-03
+updated: 2026-12-04
 scope: docs/ 目录分类、命名、生命周期与迁移方案
 related: []
 supersedes: null
@@ -390,6 +390,7 @@ superseded_by: null  # 取代本文件的文档路径（方向：旧 → 新）�
 | 类别 | 文件名正则 | 示例 |
 | --- | --- | --- |
 | `requirements` | `^\d{4}-Q[1-4]\.md$` 或 `^\d{4}-\d{2}-\d{2}-[a-z0-9]+(-[a-z0-9]+)*\.md$` | `2027-Q1.md`、`2026-12-03-doc-taxonomy-fix.md` |
+| `requirements`（`docs/requirements/q2/` 专题子目录） | `^[a-z0-9]+(-[a-z0-9]+)*\.md$`，或沿用上行 requirements 的两条正则 | `competitors.md`、`agent-harness.md`、`q1-carryover.md`、`2027-Q2.md` |
 | `design` | `^[a-z0-9]+(-[a-z0-9]+)*\.md$` | `system-design.md` |
 | `guides` | `^[a-z0-9]+(-[a-z0-9]+)*\.md$` | `usage-guide.md` |
 | `delivery/validation` | `^[a-z0-9]+(-[a-z0-9]+)*\.md$` | `rxrpc.md` |
@@ -397,6 +398,9 @@ superseded_by: null  # 取代本文件的文档路径（方向：旧 → 新）�
 | `delivery/release` | `^v\d+\.\d+\.\d+\.md$` | `v0.1.0.md` |
 | `architecture` | `^[a-z0-9]+(-[a-z0-9]+)*\.md$` | `data-schema.md` |
 | `engineering` | `^[a-z0-9]+(-[a-z0-9]+)*\.md$` | `doc-taxonomy.md` |
+
+- `docs/requirements/q2/` 是 requirements 的**专题子目录**：类别仍为 `requirements`（front-matter 仍须 `quarter`、`baseline`），文件名按 kebab-case 专题名（不强制季度前缀），也允许沿用 requirements 的季度/日期命名；`docs/requirements/` 根下的文件仍必须匹配季度/日期命名（例如 `notes.md` 仍判 D1，规则不外溢到 q2 之外）。
+- 校验器提供 `node scripts/check-docs.mjs --self-test`：在系统临时目录构造 q2 正/负例夹具（kebab 命名通过、未索引 B1、缺 front-matter C1、非法 status C2、大写/下划线 D1、非 q2 文件规则不外溢、重复索引 B3、索引目标不存在 B2），只读临时目录、不写仓库，便于验收人复跑负例。
 
 **E. 校验器行为约定**
 
@@ -441,6 +445,7 @@ superseded_by: null  # 取代本文件的文档路径（方向：旧 → 新）�
 
 - 文档头部含 front-matter（title/status/owner/reviewers/updated/scope/related/supersedes/superseded_by）。
 - 2026-12-03 按白砚退回意见修订（5 条，均在本文档内闭合）：§6.3 补 `usage-guide.md` 替换规则（4 行）并把 46 行口径改为「需改动」；§6.4 排除本规范自身并增加裸引用检查；§7.4 去掉枚举外的 `stale`，改用 5 状态＋`scope` 注明差距；§7.1/§7.5/§7.6 通用字段由 8 个增为 9 个并新增 `superseded_by`（含规则 C3）；§8 D-03 写作用域改为 `scripts/`、`package.json`。
+- 2026-12-04 新增 §7.6-D 的 `docs/requirements/q2/` 专题子目录命名规则（q2 下允许 kebab-case，不强制季度前缀；规则不外溢到 requirements 根目录），校验器同步支持并用 `--self-test` 覆盖 9 个正/负例；不影响既有 requirements/其他类别规则。
 - 行数与结构：见提交证据中的 `wc -l` 与章节 `grep -n '^#'`。
 - 引用清单来源：`git ls-files docs README*` + 逐文件 `grep -n` 旧路径，行号与 §6.3 一致。
 - 本轮 `git status --short`：仅 `docs/engineering/doc-taxonomy.md` 新增，无代码改动、无文件移动。

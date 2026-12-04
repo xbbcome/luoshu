@@ -6,10 +6,12 @@
  * 以及 docs/README.md 索引对全部受检文档的覆盖情况。
  *
  * 用法：node scripts/check-docs.mjs [仓库根目录]   （默认当前目录）
+ *       node scripts/check-docs.mjs --self-test      （跑 q2 专题规则的正/负例夹具）
  * 退出码：全部通过 0；存在任一问题 1。
  */
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 const CATEGORY_PREFIXES = [
@@ -50,6 +52,14 @@ const FILENAME_RULES = {
   architecture: [/^[a-z0-9]+(-[a-z0-9]+)*\.md$/],
   engineering: [/^[a-z0-9]+(-[a-z0-9]+)*\.md$/],
 };
+
+/**
+ * docs/requirements/q2/ 是 requirements 的「专题子目录」（见 doc-taxonomy §7.6-D）：
+ * 类别仍为 requirements，但文件名允许 kebab-case 专题名，不强制季度前缀；
+ * 同时保留 requirements 原有两条命名（避免历史文件挪进来被判错）。
+ */
+const REQUIREMENTS_Q2_PREFIX = 'docs/requirements/q2/';
+const REQUIREMENTS_Q2_FILENAME_RULES = [...FILENAME_RULES.requirements, /^[a-z0-9]+(-[a-z0-9]+)*\.md$/];
 
 const problems = [];
 
@@ -262,7 +272,8 @@ function checkDoc(root, rel) {
 
   if (category) {
     const base = path.posix.basename(rel);
-    const ok = FILENAME_RULES[category].some((re) => re.test(base));
+    const rules = rel.startsWith(REQUIREMENTS_Q2_PREFIX) ? REQUIREMENTS_Q2_FILENAME_RULES : FILENAME_RULES[category];
+    const ok = rules.some((re) => re.test(base));
     if (!ok) report(rel, 'D1', `文件名不符合 ${category} 命名规则: ${base}`);
   }
 }
@@ -288,8 +299,9 @@ function normalizeTarget(raw) {
   return raw.replace(/\\/g, '/').replace(/^\.\//, '');
 }
 
-function main() {
-  const root = path.resolve(process.argv[2] ?? process.cwd());
+/** 执行一次完整校验；返回 { docs, problems }。problems 为模块级收集数组的快照。 */
+function runCheck(root) {
+  problems.length = 0;
   const docs = collectDocs(root);
 
   for (const rel of docs) checkDoc(root, rel);
@@ -323,9 +335,149 @@ function main() {
     }
   }
 
-  if (problems.length > 0) {
-    for (const line of problems) console.error(line);
-    console.error(`[docs:check] 失败：${problems.length} 个问题`);
+  return { docs, problems: [...problems] };
+}
+
+/* ------------------------------------------------------------------ */
+/* `--self-test`：在系统临时目录构造夹具，覆盖 q2 专题规则的正/负例。     */
+/* 夹具用完即删，不写仓库；便于验收人复跑负例。                          */
+/* ------------------------------------------------------------------ */
+
+const SELF_TEST_FM = (overrides = {}) => {
+  const base = {
+    title: '测试文档',
+    status: 'draft',
+    owner: '玄策（编程）',
+    reviewers: '[白砚（验收）]',
+    updated: '2026-12-04',
+    scope: '测试',
+    related: '[]',
+    supersedes: 'null',
+    superseded_by: 'null',
+    quarter: '2027-Q2',
+    baseline: 'fb62aea',
+  };
+  const merged = { ...base, ...overrides };
+  return `---\n${Object.entries(merged).map(([key, value]) => `${key}: ${value}`).join('\n')}\n---\n\n正文\n`;
+};
+
+const SELF_TEST_INDEX = (...rows) =>
+  '# 索引\n\n| 文档 | 状态 | 负责人 | 更新时间 | 摘要 |\n| --- | --- | --- | --- | --- |\n' + rows.map((t) => `| [测试](${t}) | draft | 玄策 | 2026-12-04 | 测试 |\n`).join('');
+
+const SELF_TEST_CASES = [
+  {
+    name: 'q2 专题 kebab 命名 + 已索引 → 通过',
+    files: {
+      'docs/README.md': SELF_TEST_INDEX('requirements/q2/competitors.md'),
+      'docs/requirements/q2/competitors.md': SELF_TEST_FM(),
+    },
+    expect: [],
+  },
+  {
+    name: 'q2 保留季度/日期命名（2027-Q2.md）→ 通过',
+    files: {
+      'docs/README.md': SELF_TEST_INDEX('requirements/q2/2027-Q2.md'),
+      'docs/requirements/q2/2027-Q2.md': SELF_TEST_FM(),
+    },
+    expect: [],
+  },
+  {
+    name: 'q2 未索引 → B1',
+    files: { 'docs/README.md': SELF_TEST_INDEX(), 'docs/requirements/q2/competitors.md': SELF_TEST_FM() },
+    expect: ['B1'],
+  },
+  {
+    name: 'q2 缺 front-matter → C1',
+    files: { 'docs/README.md': SELF_TEST_INDEX('requirements/q2/competitors.md'), 'docs/requirements/q2/competitors.md': '正文无 front-matter\n' },
+    expect: ['C1'],
+  },
+  {
+    name: 'q2 非法 status → C2',
+    files: {
+      'docs/README.md': SELF_TEST_INDEX('requirements/q2/competitors.md'),
+      'docs/requirements/q2/competitors.md': SELF_TEST_FM({ status: 'done' }),
+    },
+    expect: ['C2'],
+  },
+  {
+    name: 'q2 文件名大写/下划线 → D1',
+    files: {
+      'docs/README.md': SELF_TEST_INDEX('requirements/q2/BAD_Name.md'),
+      'docs/requirements/q2/BAD_Name.md': SELF_TEST_FM(),
+    },
+    expect: ['D1'],
+  },
+  {
+    name: '非 q2 的 docs/requirements/notes.md 仍报 D1（规则不外溢）',
+    files: {
+      'docs/README.md': SELF_TEST_INDEX('requirements/notes.md'),
+      'docs/requirements/notes.md': SELF_TEST_FM(),
+    },
+    expect: ['D1'],
+  },
+  {
+    name: 'q2 索引重复 → B3',
+    files: {
+      'docs/README.md': SELF_TEST_INDEX('requirements/q2/competitors.md', 'requirements/q2/competitors.md'),
+      'docs/requirements/q2/competitors.md': SELF_TEST_FM(),
+    },
+    expect: ['B3'],
+  },
+  {
+    name: 'q2 索引目标不存在 → B2',
+    files: {
+      'docs/README.md': SELF_TEST_INDEX('requirements/q2/competitors.md', 'requirements/q2/missing.md'),
+      'docs/requirements/q2/competitors.md': SELF_TEST_FM(),
+    },
+    expect: ['B2'],
+  },
+];
+
+function selfTest() {
+  let failed = 0;
+  for (const item of SELF_TEST_CASES) {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'luoshu-docscheck-'));
+    try {
+      for (const [rel, content] of Object.entries(item.files)) {
+        const abs = path.join(root, rel);
+        fs.mkdirSync(path.dirname(abs), { recursive: true });
+        fs.writeFileSync(abs, content, 'utf8');
+      }
+      const found = runCheck(root).problems;
+      const rules = [...new Set(found.map((line) => line.split(' ')[1]))].sort();
+      const expected = [...new Set(item.expect)].sort();
+      const ok = JSON.stringify(rules) === JSON.stringify(expected);
+      if (!ok) {
+        failed++;
+        console.error(`[self-test] FAIL ${item.name}`);
+        console.error(`  期望规则 ${expected.join(',') || '(无)'}，实际 ${rules.join(',') || '(无)'}`);
+        for (const line of found) console.error(`  ${line}`);
+      } else {
+        console.log(`[self-test] PASS ${item.name}`);
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+  if (failed > 0) {
+    console.error(`[self-test] 失败：${failed}/${SELF_TEST_CASES.length}`);
+    process.exit(1);
+  }
+  console.log(`[self-test] 通过：${SELF_TEST_CASES.length}/${SELF_TEST_CASES.length}`);
+}
+
+function main() {
+  if (process.argv.includes('--self-test')) {
+    selfTest();
+    return;
+  }
+
+  const root = path.resolve(process.argv[2] ?? process.cwd());
+  const { docs, problems: found } = runCheck(root);
+
+  if (found.length > 0) {
+    for (const line of found) console.error(line);
+    console.error(`[docs:check] 失败：${found.length} 个问题`);
     process.exit(1);
   }
   console.log(`[docs:check] 通过：${docs.length} 篇受检文档`);
