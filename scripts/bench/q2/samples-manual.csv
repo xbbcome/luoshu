@@ -1,0 +1,76 @@
+sample_id,corpus,kind,unit,label,random_seed,annotator,adjudication,file,line,caller,callee,notes
+DFG-cJSON-01,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,145,case_insensitive_strcmp,,kind=use var=string1 base=None field=None
+DFG-cJSON-02,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,145,case_insensitive_strcmp,,kind=use var=string2 base=None field=None
+DFG-cJSON-03,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,243,cJSON_New_Item,,kind=use var=hooks base=None field=None
+DFG-cJSON-04,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,557,ensure,,kind=use var=newbuffer base=None field=None
+DFG-cJSON-05,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,579,update_offset,,kind=use var=buffer base=None field=None
+DFG-cJSON-06,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,650,print_number,,kind=array-index var=None base=number_buffer field=number_buffer[i]
+DFG-cJSON-07,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,1041,print_string_ptr,,kind=deref var=output_pointer base=output_pointer field=*output_pointer
+DFG-cJSON-08,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,1063,print_string_ptr,,kind=call-arg var=output_pointer base=None field=None
+DFG-cJSON-09,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,1099,buffer_skip_whitespace,,kind=use var=buffer base=None field=None
+DFG-cJSON-10,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,1206,cJSON_ParseWithLengthOpts,,kind=use var=buffer base=None field=None
+DFG-cJSON-11,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,1208,cJSON_ParseWithLengthOpts,,kind=write-field var=local_error base=local_error field=local_error.position
+DFG-cJSON-12,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,1854,print_object,,kind=call-arg var=output_buffer base=None field=None
+DFG-cJSON-13,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,1935,get_array_item,,kind=use var=current_child base=None field=None
+DFG-cJSON-14,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2024,create_reference,,kind=use var=reference base=None field=None
+DFG-cJSON-15,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2027,add_item_to_array,,kind=def var=array base=None field=None
+DFG-cJSON-16,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2053,add_item_to_array,,kind=write-field var=array base=array->child field=array->child->prev
+DFG-cJSON-17,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2439,replace_item_in_object,,kind=write-field var=replacement base=replacement field=replacement->string
+DFG-cJSON-18,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2550,cJSON_CreateStringReference,,kind=use var=global_hooks base=None field=None
+DFG-cJSON-19,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2595,cJSON_CreateRaw,,kind=use var=item base=None field=None
+DFG-cJSON-20,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2735,cJSON_CreateDoubleArray,,kind=write-field var=a base=a->child field=a->child->prev
+DFG-cJSON-21,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2839,cJSON_Duplicate_rec,,kind=call-arg var=child base=None field=None
+DFG-cJSON-22,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2840,cJSON_Duplicate_rec,,kind=use var=newchild base=None field=None
+DFG-cJSON-23,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2881,skip_oneline_comment,,kind=use var=input base=None field=None
+DFG-cJSON-24,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,3024,cJSON_IsNumber,,kind=use var=item base=None field=None
+DFG-cJSON-25,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,3049,cJSON_IsArray,,kind=read-field var=item base=item field=item->type
+DFG-zlib-01,zlib,DFG,event,tp,20261204,承宇,manual-source-check,adler32.c,104,adler32_z,,kind=use var=adler base=None field=None
+DFG-zlib-02,zlib,DFG,event,tp,20261204,承宇,manual-source-check,compress.c,37,compress2,,kind=return var=err base=None field=None
+DFG-zlib-03,zlib,DFG,event,tp,20261204,承宇,manual-source-check,compress.c,41,compress2,,kind=use var=source base=None field=None
+DFG-zlib-04,zlib,DFG,event,tp,20261204,承宇,manual-source-check,crc32.c,822,crc32_z,,kind=array-index var=None base=crc_braid_table[k] field=crc_braid_table[k][(word2 >> (k << 3)) & 0xff]
+DFG-zlib-05,zlib,DFG,event,tp,20261204,承宇,manual-source-check,deflate.c,734,deflatePrime,,kind=use var=bits base=None field=None
+DFG-zlib-06,zlib,DFG,event,tp,20261204,承宇,manual-source-check,deflate.c,798,deflateTune,,kind=def var=max_chain base=None field=None
+DFG-zlib-07,zlib,DFG,event,tp,20261204,承宇,manual-source-check,deflate.c,1057,deflate,,kind=use var=s base=None field=None
+DFG-zlib-08,zlib,DFG,event,tp,20261204,承宇,manual-source-check,deflate.c,2059,deflate_rle,,kind=read-field var=s base=s field=s->window
+DFG-zlib-09,zlib,DFG,event,tp,20261204,承宇,manual-source-check,deflate.c,2078,deflate_rle,,kind=read-field var=s base=s field=s->match_length
+DFG-zlib-10,zlib,DFG,event,tp,20261204,承宇,manual-source-check,gzlib.c,69,gz_reset,,kind=def var=state base=None field=None
+DFG-zlib-11,zlib,DFG,event,tp,20261204,承宇,manual-source-check,gzlib.c,406,gzseek64,,kind=write-field var=state base=state field=state->skip
+DFG-zlib-12,zlib,DFG,event,tp,20261204,承宇,manual-source-check,gzlib.c,533,gz_error,,kind=use var=state base=None field=None
+DFG-zlib-13,zlib,DFG,event,tp,20261204,承宇,manual-source-check,gzlib.c,543,gz_error,,kind=use var=msg base=None field=None
+DFG-zlib-14,zlib,DFG,event,tp,20261204,承宇,manual-source-check,gzwrite.c,392,gzvprintf,,kind=read-field var=strm base=strm field=strm->avail_in
+DFG-zlib-15,zlib,DFG,event,tp,20261204,承宇,manual-source-check,infback.c,405,inflateBack,,kind=use var=state base=None field=None
+DFG-zlib-16,zlib,DFG,event,tp,20261204,承宇,manual-source-check,inffast.c,227,inflate_fast,,kind=use var=op base=None field=None
+DFG-zlib-17,zlib,DFG,event,tp,20261204,承宇,manual-source-check,inflate.c,290,fixedtables,,kind=write-field var=state base=state field=state->distbits
+DFG-zlib-18,zlib,DFG,event,tp,20261204,承宇,manual-source-check,inflate.c,736,inflate,,kind=use var=state base=None field=None
+DFG-zlib-19,zlib,DFG,event,tp,20261204,承宇,manual-source-check,inflate.c,738,inflate,,kind=read-field var=state base=state field=state->flags
+DFG-zlib-20,zlib,DFG,event,tp,20261204,承宇,manual-source-check,inflate.c,780,inflate,,kind=use var=len base=None field=None
+DFG-zlib-21,zlib,DFG,event,tp,20261204,承宇,manual-source-check,inflate.c,1012,inflate,,kind=def var=ret base=None field=None
+DFG-zlib-22,zlib,DFG,event,tp,20261204,承宇,manual-source-check,trees.c,510,pqdownheap,,kind=use var=s base=None field=None
+DFG-zlib-23,zlib,DFG,event,tp,20261204,承宇,manual-source-check,trees.c,764,send_tree,,kind=use var=tree base=None field=None
+DFG-zlib-24,zlib,DFG,event,fp,20261204,承宇,manual-source-check,trees.c,844,send_all_trees,,"array-index 落在调用实参里的成员链上（send_bits(s, s->bl_tree[bl_order[rank]].Len, 3)），base/field 文本无意义"
+DFG-zlib-25,zlib,DFG,event,tp,20261204,承宇,manual-source-check,zutil.c,286,zcalloc,,kind=def var=size base=None field=None
+DFG-rxrpc-01,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,af_rxrpc.c,347,rxrpc_kernel_begin_call,,kind=def var=notify_rx base=None field=None
+DFG-rxrpc-02,rxrpc,DFG,event,fp,20261204,承宇,manual-source-check,af_rxrpc.c,360,rxrpc_kernel_begin_call,,WARN_ON_ONCE 宏展开；字段应为 peer->local
+DFG-rxrpc-03,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,af_rxrpc.c,761,rxrpc_getsockopt,,kind=use var=val base=None field=None
+DFG-rxrpc-04,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,call_event.c,459,rxrpc_input_call_event,,kind=call-arg var=call base=None field=None
+DFG-rxrpc-05,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,call_object.c,180,rxrpc_alloc_call,,kind=call-arg var=call base=None field=None
+DFG-rxrpc-06,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,call_object.c,619,rxrpc_release_calls_on_socket,,kind=call-arg var=call base=None field=None
+DFG-rxrpc-07,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,conn_object.c,371,rxrpc_put_connection,,kind=call-arg var=conn base=None field=None
+DFG-rxrpc-08,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,conn_object.c,455,rxrpc_service_connection_reaper,,kind=call-arg var=conn base=None field=None
+DFG-rxrpc-09,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,conn_service.c,99,rxrpc_publish_service_conn,,kind=read-field var=peer base=peer field=peer->service_conn_lock
+DFG-rxrpc-10,rxrpc,DFG,event,fp,20261204,承宇,manual-source-check,input.c,358,rxrpc_end_tx_phase,,枚举常量被当作变量实参
+DFG-rxrpc-11,rxrpc,DFG,event,fp,20261204,承宇,manual-source-check,input.c,370,rxrpc_end_tx_phase,,枚举常量被当作变量实参
+DFG-rxrpc-12,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,oob.c,203,rxrpc_respond_to_oob,,kind=read-field var=p base=p field=p->abort_code
+DFG-rxrpc-13,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,output.c,272,rxrpc_send_ack_packet,,kind=call-arg var=kv base=None field=None
+DFG-rxrpc-14,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,output.c,679,rxrpc_send_data_packet,,kind=use var=call base=None field=None
+DFG-rxrpc-15,rxrpc,DFG,event,fp,20261204,承宇,manual-source-check,output.c,684,rxrpc_send_data_packet,,枚举常量被当作变量 use
+DFG-rxrpc-16,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,output.c,684,rxrpc_send_data_packet,,kind=def var=frag base=None field=None
+DFG-rxrpc-17,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,output.c,829,rxrpc_reject_packet,,kind=write-field var=msg base=msg field=msg.msg_controllen
+DFG-rxrpc-18,rxrpc,DFG,event,fp,20261204,承宇,manual-source-check,rxgk.c,359,rxgk_secure_packet_integrity,,base 文本错误（应为 hdr）；宏 htonl 包裹
+DFG-rxrpc-19,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,rxgk.c,1310,rxgk_clear,,kind=use var=i base=None field=None
+DFG-rxrpc-20,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,rxkad.c,195,rxkad_prime_packet_security,,kind=use var=conn base=None field=None
+DFG-rxrpc-21,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,rxkad.c,416,rxkad_verify_packet_2,,kind=use var=token base=None field=None
+DFG-rxrpc-22,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,rxperf.c,166,rxperf_charge_preallocation,,kind=call-arg var=call base=None field=None
+DFG-rxrpc-23,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,rxperf.c,291,rxperf_deliver_to_call,,kind=use var=state base=None field=None
+DFG-rxrpc-24,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,sendmsg.c,456,rxrpc_send_data,,kind=def var=ret base=None field=None
+DFG-rxrpc-25,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,server_key.c,94,rxrpc_free_preparse_s,,kind=def var=sec base=None field=None

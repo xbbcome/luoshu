@@ -1,0 +1,607 @@
+sample_id,corpus,kind,unit,label,random_seed,annotator,adjudication,file,line,caller,callee,notes
+CG-cJSON-1,cJSON,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/cJSON-lib/cJSON.c,113,cJSON_GetNumberValue,__builtin_nanf,
+CG-cJSON-2,cJSON,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/cJSON-lib/cJSON.c,415,cJSON_SetNumberHelper,__builtin_nanf,
+CG-cJSON-3,cJSON,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/cJSON-lib/cJSON.c,612,print_number,__builtin_isnan,
+CG-cJSON-4,cJSON,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/cJSON-lib/cJSON.c,612,print_number,__builtin_isinf_sign,
+DFG-cJSON-5,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,96,,global_error,func=cJSON_GetErrorPtr kind=return
+DFG-cJSON-6,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,99,,item,func=cJSON_GetStringValue kind=def
+DFG-cJSON-7,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,101,,item,func=cJSON_GetStringValue kind=call-arg
+DFG-cJSON-8,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,106,,item,func=cJSON_GetStringValue kind=return
+DFG-cJSON-9,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,109,,item,func=cJSON_GetNumberValue kind=def
+DFG-cJSON-10,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,111,,item,func=cJSON_GetNumberValue kind=call-arg
+DFG-cJSON-11,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,113,,__builtin_nanf,func=cJSON_GetNumberValue kind=return
+DFG-cJSON-12,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,116,,item,func=cJSON_GetNumberValue kind=return
+DFG-cJSON-13,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,126,,version,func=cJSON_Version kind=def
+DFG-cJSON-14,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,127,,version,func=cJSON_Version kind=call-arg
+DFG-cJSON-15,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,133,,string1,func=case_insensitive_strcmp kind=def
+DFG-cJSON-16,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,133,,string2,func=case_insensitive_strcmp kind=def
+DFG-cJSON-17,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,145,,string1,func=case_insensitive_strcmp kind=call-arg
+DFG-cJSON-18,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,145,,string2,func=case_insensitive_strcmp kind=call-arg
+DFG-cJSON-19,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,153,,tolower,func=case_insensitive_strcmp kind=return
+DFG-cJSON-20,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,153,,string1,func=case_insensitive_strcmp kind=call-arg
+DFG-cJSON-21,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,153,,string2,func=case_insensitive_strcmp kind=call-arg
+DFG-cJSON-22,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,188,,string,func=cJSON_strdup kind=def
+DFG-cJSON-23,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,188,,hooks,func=cJSON_strdup kind=def
+DFG-cJSON-24,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,198,,string,func=cJSON_strdup kind=call-arg
+DFG-cJSON-25,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,199,,length,func=cJSON_strdup kind=call-arg
+DFG-cJSON-26,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,204,,copy,func=cJSON_strdup kind=call-arg
+DFG-cJSON-27,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,204,,string,func=cJSON_strdup kind=call-arg
+DFG-cJSON-28,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,204,,length,func=cJSON_strdup kind=call-arg
+DFG-cJSON-29,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,209,,hooks,func=cJSON_InitHooks kind=def
+DFG-cJSON-30,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,241,,hooks,func=cJSON_New_Item kind=def
+DFG-cJSON-31,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,246,,node,func=cJSON_New_Item kind=call-arg
+DFG-cJSON-32,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,253,,item,func=cJSON_Delete kind=def
+DFG-cJSON-33,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,261,,item,func=cJSON_Delete kind=call-arg
+DFG-cJSON-34,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,265,,item,func=cJSON_Delete kind=call-arg
+DFG-cJSON-35,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,270,,item,func=cJSON_Delete kind=call-arg
+DFG-cJSON-36,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,273,,item,func=cJSON_Delete kind=call-arg
+DFG-cJSON-37,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,307,,item,func=parse_number kind=def
+DFG-cJSON-38,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,307,,input_buffer,func=parse_number kind=def
+DFG-cJSON-39,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,325,,input_buffer,func=parse_number kind=use
+DFG-cJSON-40,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,325,,can_access_at_index,func=parse_number kind=read-field
+DFG-cJSON-41,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,327,,buffer_at_offset,func=parse_number kind=array-index
+DFG-cJSON-42,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,327,,buffer_at_offset,func=parse_number kind=read-field
+DFG-cJSON-43,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,327,,input_buffer,func=parse_number kind=use
+DFG-cJSON-44,cJSON,DFG,event,fp,20261204,auto,no-ref-event,,357,,number_string_length,func=parse_number kind=call-arg
+DFG-cJSON-45,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,101,cJSON_GetStringValue,item,kind=use
+DFG-cJSON-46,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,106,cJSON_GetStringValue,valuestring,kind=return
+DFG-cJSON-47,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,111,cJSON_GetNumberValue,item,kind=use
+DFG-cJSON-48,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,116,cJSON_GetNumberValue,valuedouble,kind=return
+DFG-cJSON-49,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,127,cJSON_Version,version,kind=use
+DFG-cJSON-50,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,198,cJSON_strdup,length,kind=use
+DFG-cJSON-51,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,199,cJSON_strdup,copy,kind=use
+DFG-cJSON-52,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,199,cJSON_strdup,length,kind=use
+DFG-cJSON-53,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,204,cJSON_strdup,copy,kind=use
+DFG-cJSON-54,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,204,cJSON_strdup,string,kind=use
+DFG-cJSON-55,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,204,cJSON_strdup,length,kind=use
+DFG-cJSON-56,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,214,cJSON_InitHooks,allocate,kind=read-field
+DFG-cJSON-57,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,214,cJSON_InitHooks,global_hooks,kind=use
+DFG-cJSON-58,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,215,cJSON_InitHooks,deallocate,kind=read-field
+DFG-cJSON-59,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,215,cJSON_InitHooks,global_hooks,kind=use
+DFG-cJSON-60,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,216,cJSON_InitHooks,reallocate,kind=read-field
+DFG-cJSON-61,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,216,cJSON_InitHooks,global_hooks,kind=use
+DFG-cJSON-62,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,220,cJSON_InitHooks,allocate,kind=read-field
+DFG-cJSON-63,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,220,cJSON_InitHooks,global_hooks,kind=use
+DFG-cJSON-64,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,223,cJSON_InitHooks,allocate,kind=read-field
+DFG-cJSON-65,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,223,cJSON_InitHooks,global_hooks,kind=use
+DFG-cJSON-66,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,226,cJSON_InitHooks,deallocate,kind=read-field
+DFG-cJSON-67,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,226,cJSON_InitHooks,global_hooks,kind=use
+DFG-cJSON-68,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,229,cJSON_InitHooks,deallocate,kind=read-field
+DFG-cJSON-69,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,229,cJSON_InitHooks,global_hooks,kind=use
+DFG-cJSON-70,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,233,cJSON_InitHooks,reallocate,kind=read-field
+DFG-cJSON-71,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,233,cJSON_InitHooks,global_hooks,kind=use
+DFG-cJSON-72,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,236,cJSON_InitHooks,reallocate,kind=read-field
+DFG-cJSON-73,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,236,cJSON_InitHooks,global_hooks,kind=use
+DFG-cJSON-74,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,246,cJSON_New_Item,node,kind=use
+DFG-cJSON-75,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,258,cJSON_Delete,next,kind=use
+DFG-cJSON-76,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,261,cJSON_Delete,child,kind=read-field
+DFG-cJSON-77,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,265,cJSON_Delete,valuestring,kind=read-field
+DFG-cJSON-78,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,266,cJSON_Delete,valuestring,kind=read-field
+DFG-cJSON-79,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,266,cJSON_Delete,item,kind=use
+DFG-cJSON-80,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,270,cJSON_Delete,string,kind=read-field
+DFG-cJSON-81,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,271,cJSON_Delete,string,kind=read-field
+DFG-cJSON-82,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,271,cJSON_Delete,item,kind=use
+DFG-cJSON-83,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,273,cJSON_Delete,item,kind=use
+DFG-cJSON-84,cJSON,DFG,event,fn,20261204,auto,missing-prod-event,,274,cJSON_Delete,item,kind=use
+CFG-cJSON-85,cJSON,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,cJSON.c,124,cJSON_Version,,clang CFG 同 TU blocks=1074 preds=1187
+CFG-cJSON-86,cJSON,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,cJSON.c,209,cJSON_InitHooks,,clang CFG 同 TU blocks=1074 preds=1187
+CFG-cJSON-87,cJSON,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,cJSON.c,1227,cJSON_Parse,,clang CFG 同 TU blocks=1074 preds=1187
+CFG-cJSON-88,cJSON,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,cJSON.c,1232,cJSON_ParseWithLength,,clang CFG 同 TU blocks=1074 preds=1187
+CFG-cJSON-89,cJSON,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,cJSON.c,1131,cJSON_ParseWithOpts,,clang CFG 同 TU blocks=1074 preds=1187
+CFG-cJSON-90,cJSON,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,cJSON.c,1147,cJSON_ParseWithLengthOpts,,clang CFG 同 TU blocks=1074 preds=1187
+CFG-cJSON-91,cJSON,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,cJSON.c,1307,cJSON_Print,,clang CFG 同 TU blocks=1074 preds=1187
+CFG-cJSON-92,cJSON,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,cJSON.c,1312,cJSON_PrintUnformatted,,clang CFG 同 TU blocks=1074 preds=1187
+CFG-cJSON-93,cJSON,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,cJSON.c,1317,cJSON_PrintBuffered,,clang CFG 同 TU blocks=1074 preds=1187
+CFG-cJSON-94,cJSON,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,cJSON.c,1348,cJSON_PrintPreallocated,,clang CFG 同 TU blocks=1074 preds=1187
+CG-zlib-95,zlib,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/zlib-lib/gzwrite.c,434,gzprintf,__builtin_va_start,
+CG-zlib-96,zlib,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/zlib-lib/gzwrite.c,436,gzprintf,__builtin_va_end,
+DFG-zlib-97,zlib,DFG,event,fp,20261204,auto,no-ref-event,,22,,dest,func=compress2 kind=def
+DFG-zlib-98,zlib,DFG,event,fp,20261204,auto,no-ref-event,,22,,destLen,func=compress2 kind=def
+DFG-zlib-99,zlib,DFG,event,fp,20261204,auto,no-ref-event,,22,,source,func=compress2 kind=def
+DFG-zlib-100,zlib,DFG,event,fp,20261204,auto,no-ref-event,,23,,sourceLen,func=compress2 kind=def
+DFG-zlib-101,zlib,DFG,event,fp,20261204,auto,no-ref-event,,23,,level,func=compress2 kind=def
+DFG-zlib-102,zlib,DFG,event,fp,20261204,auto,no-ref-event,,36,,stream,func=compress2 kind=call-arg
+DFG-zlib-103,zlib,DFG,event,fp,20261204,auto,no-ref-event,,36,,level,func=compress2 kind=call-arg
+DFG-zlib-104,zlib,DFG,event,fp,20261204,auto,no-ref-event,,47,,left,func=compress2 kind=def
+DFG-zlib-105,zlib,DFG,event,fp,20261204,auto,no-ref-event,,51,,sourceLen,func=compress2 kind=def
+DFG-zlib-106,zlib,DFG,event,fp,20261204,auto,no-ref-event,,53,,stream,func=compress2 kind=call-arg
+DFG-zlib-107,zlib,DFG,event,fp,20261204,auto,no-ref-event,,53,,sourceLen,func=compress2 kind=call-arg
+DFG-zlib-108,zlib,DFG,event,fp,20261204,auto,no-ref-event,,57,,stream,func=compress2 kind=call-arg
+DFG-zlib-109,zlib,DFG,event,fp,20261204,auto,no-ref-event,,58,,err,func=compress2 kind=return
+DFG-zlib-110,zlib,DFG,event,fp,20261204,auto,no-ref-event,,63,,dest,func=compress kind=def
+DFG-zlib-111,zlib,DFG,event,fp,20261204,auto,no-ref-event,,63,,destLen,func=compress kind=def
+DFG-zlib-112,zlib,DFG,event,fp,20261204,auto,no-ref-event,,63,,source,func=compress kind=def
+DFG-zlib-113,zlib,DFG,event,fp,20261204,auto,no-ref-event,,64,,sourceLen,func=compress kind=def
+DFG-zlib-114,zlib,DFG,event,fp,20261204,auto,no-ref-event,,65,,compress2,func=compress kind=return
+DFG-zlib-115,zlib,DFG,event,fp,20261204,auto,no-ref-event,,65,,dest,func=compress kind=call-arg
+DFG-zlib-116,zlib,DFG,event,fp,20261204,auto,no-ref-event,,65,,destLen,func=compress kind=call-arg
+DFG-zlib-117,zlib,DFG,event,fp,20261204,auto,no-ref-event,,65,,source,func=compress kind=call-arg
+DFG-zlib-118,zlib,DFG,event,fp,20261204,auto,no-ref-event,,65,,sourceLen,func=compress kind=call-arg
+DFG-zlib-119,zlib,DFG,event,fp,20261204,auto,no-ref-event,,72,,sourceLen,func=compressBound kind=def
+DFG-zlib-120,zlib,DFG,event,fp,20261204,auto,no-ref-event,,73,,sourceLen,func=compressBound kind=return
+DFG-zlib-121,zlib,DFG,event,fp,20261204,auto,no-ref-event,,11,,file,func=gzclose kind=def
+DFG-zlib-122,zlib,DFG,event,fp,20261204,auto,no-ref-event,,19,,state,func=gzclose kind=return
+DFG-zlib-123,zlib,DFG,event,fp,20261204,auto,no-ref-event,,19,,file,func=gzclose kind=call-arg
+DFG-zlib-124,zlib,DFG,event,fp,20261204,auto,no-ref-event,,61,,adler,func=adler32_z kind=def
+DFG-zlib-125,zlib,DFG,event,fp,20261204,auto,no-ref-event,,61,,buf,func=adler32_z kind=def
+DFG-zlib-126,zlib,DFG,event,fp,20261204,auto,no-ref-event,,61,,len,func=adler32_z kind=def
+DFG-zlib-127,zlib,DFG,event,fp,20261204,auto,no-ref-event,,67,,adler,func=adler32_z kind=def
+DFG-zlib-128,zlib,DFG,event,fp,20261204,auto,no-ref-event,,71,,adler,func=adler32_z kind=def
+DFG-zlib-129,zlib,DFG,event,fp,20261204,auto,no-ref-event,,73,,adler,func=adler32_z kind=def
+DFG-zlib-130,zlib,DFG,event,fp,20261204,auto,no-ref-event,,74,,sum2,func=adler32_z kind=def
+DFG-zlib-131,zlib,DFG,event,fp,20261204,auto,no-ref-event,,76,,sum2,func=adler32_z kind=def
+DFG-zlib-132,zlib,DFG,event,fp,20261204,auto,no-ref-event,,77,,adler,func=adler32_z kind=return
+DFG-zlib-133,zlib,DFG,event,fp,20261204,auto,no-ref-event,,87,,adler,func=adler32_z kind=def
+DFG-zlib-134,zlib,DFG,event,fp,20261204,auto,no-ref-event,,88,,sum2,func=adler32_z kind=def
+DFG-zlib-135,zlib,DFG,event,fp,20261204,auto,no-ref-event,,91,,adler,func=adler32_z kind=def
+DFG-zlib-136,zlib,DFG,event,fp,20261204,auto,no-ref-event,,92,,sum2,func=adler32_z kind=use
+DFG-zlib-137,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,66,adler32_z,sum2,kind=use
+DFG-zlib-138,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,67,adler32_z,adler,kind=use
+DFG-zlib-139,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,71,adler32_z,adler,kind=use
+DFG-zlib-140,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,73,adler32_z,adler,kind=use
+DFG-zlib-141,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,74,adler32_z,sum2,kind=use
+DFG-zlib-142,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,76,adler32_z,sum2,kind=use
+DFG-zlib-143,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,87,adler32_z,adler,kind=use
+DFG-zlib-144,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,88,adler32_z,sum2,kind=use
+DFG-zlib-145,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,91,adler32_z,adler,kind=use
+DFG-zlib-146,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,98,adler32_z,len,kind=use
+DFG-zlib-147,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,99,adler32_z,n,kind=use
+DFG-zlib-148,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,102,adler32_z,buf,kind=use
+DFG-zlib-149,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,111,adler32_z,len,kind=use
+DFG-zlib-150,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,113,adler32_z,buf,kind=use
+DFG-zlib-151,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,116,adler32_z,adler,kind=use
+DFG-zlib-152,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,117,adler32_z,sum2,kind=use
+DFG-zlib-153,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,129,adler32,adler,kind=use
+DFG-zlib-154,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,129,adler32,buf,kind=use
+DFG-zlib-155,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,129,adler32,len,kind=use
+DFG-zlib-156,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,144,adler32_combine_,rem,kind=use
+DFG-zlib-157,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,145,adler32_combine_,sum1,kind=use
+DFG-zlib-158,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,146,adler32_combine_,sum2,kind=use
+DFG-zlib-159,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,148,adler32_combine_,sum1,kind=use
+DFG-zlib-160,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,149,adler32_combine_,sum2,kind=use
+DFG-zlib-161,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,159,adler32_combine,adler1,kind=use
+DFG-zlib-162,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,159,adler32_combine,adler2,kind=use
+DFG-zlib-163,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,159,adler32_combine,len2,kind=use
+DFG-zlib-164,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,163,adler32_combine64,adler1,kind=use
+DFG-zlib-165,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,163,adler32_combine64,adler2,kind=use
+DFG-zlib-166,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,163,adler32_combine64,len2,kind=use
+DFG-zlib-167,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,29,compress2,left,kind=use
+DFG-zlib-168,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,32,compress2,zalloc,kind=read-field
+DFG-zlib-169,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,32,compress2,stream,kind=use
+DFG-zlib-170,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,33,compress2,zfree,kind=read-field
+DFG-zlib-171,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,33,compress2,stream,kind=use
+DFG-zlib-172,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,34,compress2,opaque,kind=read-field
+DFG-zlib-173,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,34,compress2,stream,kind=use
+DFG-zlib-174,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,36,compress2,err,kind=use
+DFG-zlib-175,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,39,compress2,next_out,kind=read-field
+DFG-zlib-176,zlib,DFG,event,fn,20261204,auto,missing-prod-event,,39,compress2,stream,kind=use
+CFG-zlib-177,zlib,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,zutil.c,27,zlibVersion,,clang CFG 同 TU blocks=32 preds=37
+CFG-zlib-178,zlib,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,deflate.c,946,deflate,,clang CFG 同 TU blocks=869 preds=887
+CFG-zlib-179,zlib,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,deflate.c,1258,deflateEnd,,clang CFG 同 TU blocks=869 preds=887
+CFG-zlib-180,zlib,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,inflate.c,590,inflate,,clang CFG 同 TU blocks=848 preds=785
+CFG-zlib-181,zlib,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,inflate.c,1266,inflateEnd,,clang CFG 同 TU blocks=848 preds=785
+CFG-zlib-182,zlib,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,deflate.c,550,deflateSetDictionary,,clang CFG 同 TU blocks=869 preds=887
+CFG-zlib-183,zlib,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,deflate.c,616,deflateGetDictionary,,clang CFG 同 TU blocks=869 preds=887
+CFG-zlib-184,zlib,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,deflate.c,1282,deflateCopy,,clang CFG 同 TU blocks=869 preds=887
+CFG-zlib-185,zlib,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,deflate.c,695,deflateReset,,clang CFG 同 TU blocks=869 preds=887
+CFG-zlib-186,zlib,CFG,function,unsupported,20261204,auto,luoshu-has-no-cfg,deflate.c,752,deflateParams,,clang CFG 同 TU blocks=869 preds=887
+CG-rxrpc-187,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/ar-internal.h,1101,rxrpc_is_service_call,__builtin_constant_p,
+CG-rxrpc-188,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/ar-internal.h,1601,rxrpc_tx_window_space,__builtin_constant_p,
+CG-rxrpc-189,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_object.c,31,rxrpc_poke_conn,__builtin_expect,
+CG-rxrpc-190,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_object.c,110,rxrpc_find_client_connection_rcu,__builtin_constant_p,
+CG-rxrpc-191,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_object.c,110,rxrpc_find_client_connection_rcu,__builtin_clzll,
+CG-rxrpc-192,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_object.c,135,rxrpc_find_client_connection_rcu,__builtin_unreachable,
+CG-rxrpc-193,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_object.c,316,rxrpc_clean_up_connection,__builtin_expect,
+CG-rxrpc-194,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_object.c,316,rxrpc_clean_up_connection,__builtin_unreachable,
+CG-rxrpc-195,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_object.c,455,rxrpc_service_connection_reaper,__builtin_expect,
+CG-rxrpc-196,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_object.c,455,rxrpc_service_connection_reaper,__builtin_unreachable,
+CG-rxrpc-197,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_object.c,493,rxrpc_destroy_all_connections,__builtin_constant_p,
+CG-rxrpc-198,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_object.c,488,rxrpc_destroy_all_connections,__builtin_expect,
+CG-rxrpc-199,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_object.c,488,rxrpc_destroy_all_connections,__builtin_unreachable,
+CG-rxrpc-200,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_state.c,51,rxrpc_abort_call,__builtin_constant_p,
+CG-rxrpc-201,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_state.c,68,rxrpc_prefail_call,__builtin_constant_p,
+CG-rxrpc-202,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_state.c,68,rxrpc_prefail_call,__builtin_expect,
+CG-rxrpc-203,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_event.c,187,rxrpc_conn_retransmit_call,__builtin_bswap32,
+CG-rxrpc-204,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_event.c,169,rxrpc_conn_retransmit_call,__builtin_bswap16,
+CG-rxrpc-205,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_event.c,165,rxrpc_conn_retransmit_call,__builtin_constant_p,
+CG-rxrpc-206,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_event.c,239,rxrpc_call_is_secure,__builtin_constant_p,
+CG-rxrpc-207,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_event.c,326,rxrpc_process_event,__builtin_expect,
+CG-rxrpc-208,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_event.c,357,rxrpc_process_delayed_final_acks,__builtin_constant_p,
+CG-rxrpc-209,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_event.c,461,rxrpc_post_challenge,__builtin_constant_p,
+CG-rxrpc-210,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_event.c,528,rxrpc_input_conn_packet,__builtin_expect,
+CG-rxrpc-211,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_client.c,48,rxrpc_put_client_connection_id,__builtin_constant_p,
+CG-rxrpc-212,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_client.c,48,rxrpc_put_client_connection_id,__builtin_clzll,
+CG-rxrpc-213,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_client.c,64,rxrpc_destroy_client_conn_ids,__builtin_unreachable,
+CG-rxrpc-214,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_client.c,86,rxrpc_alloc_bundle,__builtin_constant_p,
+CG-rxrpc-215,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_client.c,173,rxrpc_alloc_client_connection,__builtin_constant_p,
+CG-rxrpc-216,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_client.c,173,rxrpc_alloc_client_connection,__builtin_clzll,
+CG-rxrpc-217,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_client.c,234,rxrpc_may_reuse_conn,__builtin_constant_p,
+CG-rxrpc-218,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_client.c,230,rxrpc_may_reuse_conn,__builtin_clzll,
+CG-rxrpc-219,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_client.c,262,rxrpc_look_up_bundle,__builtin_constant_p,
+CG-rxrpc-220,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_client.c,487,rxrpc_activate_channels,__builtin_constant_p,
+CG-rxrpc-221,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_client.c,487,rxrpc_activate_channels,__builtin_ctzl,
+CG-rxrpc-222,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_client.c,604,rxrpc_disconnect_client_call,__builtin_expect,
+CG-rxrpc-223,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_client.c,591,rxrpc_disconnect_client_call,__builtin_unreachable,
+CG-rxrpc-224,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_client.c,642,rxrpc_disconnect_client_call,__builtin_constant_p,
+CG-rxrpc-225,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_object.c,52,rxrpc_poke_call,__builtin_constant_p,
+CG-rxrpc-226,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_object.c,227,rxrpc_alloc_client_call,__builtin_constant_p,
+CG-rxrpc-227,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_object.c,284,rxrpc_put_call_slot,__builtin_constant_p,
+CG-rxrpc-228,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_object.c,314,rxrpc_connect_call,__builtin_constant_p,
+CG-rxrpc-229,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_object.c,339,rxrpc_new_client_call,__builtin_expect,
+CG-rxrpc-230,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_object.c,382,rxrpc_new_client_call,__builtin_constant_p,
+CG-rxrpc-231,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_object.c,465,rxrpc_incoming_call,__builtin_constant_p,
+CG-rxrpc-232,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_object.c,475,rxrpc_incoming_call,__builtin_unreachable,
+CG-rxrpc-233,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_object.c,576,rxrpc_release_call,__builtin_unreachable,
+CG-rxrpc-234,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_object.c,659,rxrpc_put_call,__builtin_expect,
+CG-rxrpc-235,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_object.c,659,rxrpc_put_call,__builtin_unreachable,
+CG-rxrpc-236,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_object.c,711,rxrpc_cleanup_call,__builtin_expect,
+CG-rxrpc-237,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_object.c,711,rxrpc_cleanup_call,__builtin_unreachable,
+CG-rxrpc-238,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_object.c,711,rxrpc_cleanup_call,__builtin_constant_p,
+CG-rxrpc-239,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_object.c,756,rxrpc_destroy_all_calls,__builtin_constant_p,
+CG-rxrpc-240,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_event.c,114,rxrpc_resend,__builtin_constant_p,
+CG-rxrpc-241,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_event.c,111,rxrpc_resend,__builtin_ctzl,
+CG-rxrpc-242,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_event.c,215,rxrpc_transmit_fresh_data,__builtin_constant_p,
+CG-rxrpc-243,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_event.c,490,rxrpc_input_call_event,__builtin_constant_p,
+CG-rxrpc-244,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_accept.c,102,rxrpc_service_prealloc_one,__builtin_constant_p,
+CG-rxrpc-245,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_accept.c,223,rxrpc_discard_prealloc,__builtin_constant_p,
+CG-rxrpc-246,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_accept.c,272,rxrpc_alloc_incoming_call,__builtin_expect,
+CG-rxrpc-247,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/call_accept.c,272,rxrpc_alloc_incoming_call,__builtin_unreachable,
+CG-rxrpc-248,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/af_rxrpc.c,32,__check_debug,__builtin_strlen,
+CG-rxrpc-249,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/af_rxrpc.c,228,rxrpc_listen,__builtin_expect,
+CG-rxrpc-250,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/af_rxrpc.c,228,rxrpc_listen,__builtin_unreachable,
+CG-rxrpc-251,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/af_rxrpc.c,360,rxrpc_kernel_begin_call,__builtin_expect,
+CG-rxrpc-252,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/af_rxrpc.c,418,rxrpc_kernel_shutdown_call,__builtin_constant_p,
+CG-rxrpc-253,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/af_rxrpc.c,505,rxrpc_connect,__builtin_constant_p,
+CG-rxrpc-254,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/af_rxrpc.c,591,rxrpc_sendmsg,__builtin_constant_p,
+CG-rxrpc-255,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/af_rxrpc.c,916,rxrpc_sock_destructor,__builtin_expect,
+CG-rxrpc-256,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/af_rxrpc.c,963,rxrpc_release_sock,__builtin_constant_p,
+CG-rxrpc-257,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/af_rxrpc.c,1132,af_rxrpc_exit,__builtin_expect,
+CG-rxrpc-258,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/af_rxrpc.c,1132,af_rxrpc_exit,__builtin_unreachable,
+CG-rxrpc-259,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/conn_service.c,104,rxrpc_publish_service_conn,__builtin_unreachable,
+CG-rxrpc-260,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input_rack.c,27,rxrpc_rack_mark_lost,__builtin_constant_p,
+CG-rxrpc-261,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input_rack.c,74,rxrpc_rack_update,__builtin_constant_p,
+CG-rxrpc-262,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input_rack.c,117,rxrpc_rack_detect_reordering,__builtin_constant_p,
+CG-rxrpc-263,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input_rack.c,138,rxrpc_input_rack,__builtin_constant_p,
+CG-rxrpc-264,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input_rack.c,136,rxrpc_input_rack,__builtin_ctzl,
+CG-rxrpc-265,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input_rack.c,190,rxrpc_rack_update_reo_wnd,__builtin_constant_p,
+CG-rxrpc-266,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input_rack.c,232,rxrpc_rack_detect_loss,__builtin_constant_p,
+CG-rxrpc-267,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input_rack.c,218,rxrpc_rack_detect_loss,__builtin_ctzl,
+CG-rxrpc-268,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input_rack.c,278,rxrpc_rack_mark_losses_on_rto,__builtin_constant_p,
+CG-rxrpc-269,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input_rack.c,272,rxrpc_rack_mark_losses_on_rto,__builtin_ctzl,
+CG-rxrpc-270,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/insecure.c,22,none_alloc_txbuf,__builtin_constant_p,
+CG-rxrpc-271,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/io_thread.c,32,rxrpc_encap_rcv,__builtin_expect,
+CG-rxrpc-272,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/io_thread.c,70,rxrpc_error_report,__builtin_expect,
+CG-rxrpc-273,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/io_thread.c,171,rxrpc_extract_header,__builtin_bswap32,
+CG-rxrpc-274,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/io_thread.c,164,rxrpc_extract_header,__builtin_bswap16,
+CG-rxrpc-275,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/io_thread.c,188,rxrpc_extract_abort,__builtin_bswap32,
+CG-rxrpc-276,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/io_thread.c,270,rxrpc_input_packet,__builtin_expect,
+CG-rxrpc-277,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/io_thread.c,343,rxrpc_input_packet_on_conn,__builtin_constant_p,
+CG-rxrpc-278,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/io_thread.c,577,rxrpc_io_thread,__builtin_expect,
+CG-rxrpc-279,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/io_thread.c,544,rxrpc_io_thread,__builtin_constant_p,
+CG-rxrpc-280,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/fcrypt.c,288,fcrypt_preparekey,__builtin_bswap32,
+CG-rxrpc-281,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/fcrypt.c,321,fcrypt_pcbc_encrypt,__builtin_memcpy,
+CG-rxrpc-282,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/fcrypt.c,348,fcrypt_pcbc_decrypt,__builtin_memcpy,
+CG-rxrpc-283,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,166,rxrpc_congestion_management,__builtin_constant_p,
+CG-rxrpc-284,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,135,rxrpc_congestion_management,__builtin_unreachable,
+CG-rxrpc-285,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,199,rxrpc_congestion_degrade,__builtin_constant_p,
+CG-rxrpc-286,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,215,rxrpc_add_data_rtt_sample,__builtin_constant_p,
+CG-rxrpc-287,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,296,rxrpc_rotate_tx_window,__builtin_constant_p,
+CG-rxrpc-288,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,311,rxrpc_rotate_tx_window,__builtin_prefetch,
+CG-rxrpc-289,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,353,rxrpc_end_tx_phase,__builtin_expect,
+CG-rxrpc-290,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,353,rxrpc_end_tx_phase,__builtin_constant_p,
+CG-rxrpc-291,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,353,rxrpc_end_tx_phase,__builtin_unreachable,
+CG-rxrpc-292,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,407,rxrpc_receiving_reply,__builtin_constant_p,
+CG-rxrpc-293,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,506,rxrpc_input_data_one,__builtin_constant_p,
+CG-rxrpc-294,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,657,rxrpc_input_split_jumbo,__builtin_bswap16,
+CG-rxrpc-295,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,680,rxrpc_input_split_jumbo,__builtin_constant_p,
+CG-rxrpc-296,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,765,rxrpc_complete_rtt_probe,__builtin_constant_p,
+CG-rxrpc-297,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,809,rxrpc_input_ack_trailer,__builtin_bswap32,
+CG-rxrpc-298,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,839,rxrpc_input_ack_trailer,__builtin_constant_p,
+CG-rxrpc-299,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,959,rxrpc_input_soft_ack_tq,__builtin_constant_p,
+CG-rxrpc-300,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,944,rxrpc_input_soft_ack_tq,__builtin_ctzl,
+CG-rxrpc-301,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,996,rxrpc_input_soft_acks,__builtin_constant_p,
+CG-rxrpc-302,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,1019,rxrpc_input_soft_acks,__builtin_prefetch,
+CG-rxrpc-303,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,1103,rxrpc_input_ack,__builtin_prefetch,
+CG-rxrpc-304,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,1122,rxrpc_input_ack,__builtin_expect,
+CG-rxrpc-305,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,1202,rxrpc_input_ack,__builtin_constant_p,
+CG-rxrpc-306,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/input.c,1274,rxrpc_input_call_packet,__builtin_constant_p,
+CG-rxrpc-307,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/key.c,94,rxrpc_preparse_xdr_rxkad,__builtin_bswap32,
+CG-rxrpc-308,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/key.c,134,xdr_dec64,__builtin_bswap32,
+CG-rxrpc-309,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/key.c,193,rxrpc_preparse_xdr_yfs_rxgk,__builtin_bswap32,
+CG-rxrpc-310,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/key.c,380,rxrpc_preparse_xdr,__builtin_bswap32,
+CG-rxrpc-311,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/key.c,566,rxrpc_free_token_list,__builtin_unreachable,
+CG-rxrpc-312,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/key.c,891,rxrpc_read,__builtin_expect,
+CG-rxrpc-313,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/key.c,870,rxrpc_read,__builtin_bswap32,
+CG-rxrpc-314,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/key.c,865,rxrpc_read,__builtin_bswap64,
+CG-rxrpc-315,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/local_event.c,58,rxrpc_send_version_request,__builtin_bswap32,
+CG-rxrpc-316,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/local_event.c,66,rxrpc_send_version_request,__builtin_bswap16,
+CG-rxrpc-317,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/local_object.c,92,rxrpc_local_cmp_key,__builtin_unreachable,
+CG-rxrpc-318,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/local_object.c,221,rxrpc_open_socket,__builtin_unreachable,
+CG-rxrpc-319,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/local_object.c,224,rxrpc_open_socket,__builtin_bswap16,
+CG-rxrpc-320,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/local_object.c,435,rxrpc_destroy_local,__builtin_expect,
+CG-rxrpc-321,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/local_object.c,435,rxrpc_destroy_local,__builtin_unreachable,
+CG-rxrpc-322,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/local_object.c,475,rxrpc_destroy_all_locals,__builtin_constant_p,
+CG-rxrpc-323,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/local_object.c,484,rxrpc_destroy_all_locals,__builtin_unreachable,
+CG-rxrpc-324,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/oob.c,286,rxrpc_kernel_query_oob,__builtin_expect,
+CG-rxrpc-325,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_event.c,94,rxrpc_lookup_peer_local_rcu,__builtin_unreachable,
+CG-rxrpc-326,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_event.c,250,rxrpc_peer_get_tx_mark,__builtin_constant_p,
+CG-rxrpc-327,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_event.c,357,rxrpc_peer_keepalive_worker,__builtin_expect,
+CG-rxrpc-328,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_event.c,357,rxrpc_peer_keepalive_worker,__builtin_unreachable,
+CG-rxrpc-329,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_event.c,423,rxrpc_input_probe_for_pmtud,__builtin_constant_p,
+CG-rxrpc-330,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,131,rxrpc_begin_rtt_probe,__builtin_constant_p,
+CG-rxrpc-331,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,131,rxrpc_begin_rtt_probe,__builtin_ctzl,
+CG-rxrpc-332,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,229,rxrpc_fill_out_ack,__builtin_bswap32,
+CG-rxrpc-333,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,182,rxrpc_fill_out_ack,__builtin_bswap16,
+CG-rxrpc-334,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,223,rxrpc_fill_out_ack,__builtin_constant_p,
+CG-rxrpc-335,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,254,rxrpc_send_ack_packet,__builtin_constant_p,
+CG-rxrpc-336,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,268,rxrpc_send_ack_packet,__builtin_bswap32,
+CG-rxrpc-337,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,331,rxrpc_send_ACK,__builtin_constant_p,
+CG-rxrpc-338,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,381,rxrpc_send_abort_packet,__builtin_constant_p,
+CG-rxrpc-339,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,408,rxrpc_send_abort_packet,__builtin_bswap32,
+CG-rxrpc-340,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,401,rxrpc_send_abort_packet,__builtin_bswap16,
+CG-rxrpc-341,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,444,rxrpc_prepare_data_subpacket,__builtin_constant_p,
+CG-rxrpc-342,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,555,rxrpc_prepare_data_packet,__builtin_bswap32,
+CG-rxrpc-343,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,561,rxrpc_prepare_data_packet,__builtin_bswap16,
+CG-rxrpc-344,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,566,rxrpc_prepare_data_packet,__builtin_prefetch,
+CG-rxrpc-345,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,612,rxrpc_prepare_data_packet,__builtin_constant_p,
+CG-rxrpc-346,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,661,rxrpc_send_data_packet,__builtin_constant_p,
+CG-rxrpc-347,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,787,rxrpc_send_conn_abort,__builtin_bswap32,
+CG-rxrpc-348,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,775,rxrpc_send_conn_abort,__builtin_bswap16,
+CG-rxrpc-349,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,851,rxrpc_reject_packet,__builtin_bswap32,
+CG-rxrpc-350,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,836,rxrpc_reject_packet,__builtin_bswap16,
+CG-rxrpc-351,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,892,rxrpc_send_keepalive,__builtin_bswap32,
+CG-rxrpc-352,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,946,rxrpc_send_response,__builtin_expect,
+CG-rxrpc-353,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/output.c,961,rxrpc_send_response,__builtin_bswap32,
+CG-rxrpc-354,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_object.c,58,rxrpc_peer_hash_key,__builtin_expect,
+CG-rxrpc-355,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_object.c,109,rxrpc_peer_cmp_key,__builtin_unreachable,
+CG-rxrpc-356,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_object.c,124,__rxrpc_lookup_peer_rcu,__builtin_constant_p,
+CG-rxrpc-357,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_object.c,124,__rxrpc_lookup_peer_rcu,__builtin_clzll,
+CG-rxrpc-358,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_object.c,192,rxrpc_assess_MTU_size,__builtin_bswap16,
+CG-rxrpc-359,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_object.c,202,rxrpc_assess_MTU_size,__builtin_unreachable,
+CG-rxrpc-360,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_object.c,213,rxrpc_assess_MTU_size,__builtin_constant_p,
+CG-rxrpc-361,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_object.c,274,rxrpc_init_peer,__builtin_unreachable,
+CG-rxrpc-362,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_object.c,326,rxrpc_new_incoming_peer,__builtin_constant_p,
+CG-rxrpc-363,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_object.c,326,rxrpc_new_incoming_peer,__builtin_clzll,
+CG-rxrpc-364,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_object.c,367,rxrpc_lookup_peer,__builtin_constant_p,
+CG-rxrpc-365,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_object.c,367,rxrpc_lookup_peer,__builtin_clzll,
+CG-rxrpc-366,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_object.c,421,__rxrpc_put_peer,__builtin_expect,
+CG-rxrpc-367,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/peer_object.c,421,__rxrpc_put_peer,__builtin_unreachable,
+CG-rxrpc-368,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/proc.c,321,rxrpc_peer_seq_start,__builtin_constant_p,
+CG-rxrpc-369,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/proc.c,321,rxrpc_peer_seq_start,__builtin_clzll,
+CG-rxrpc-370,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/proc.c,356,rxrpc_peer_seq_next,__builtin_constant_p,
+CG-rxrpc-371,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/proc.c,356,rxrpc_peer_seq_next,__builtin_clzll,
+CG-rxrpc-372,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/recvmsg.c,31,rxrpc_notify_socket,__builtin_constant_p,
+CG-rxrpc-373,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/recvmsg.c,96,rxrpc_recvmsg_term,__builtin_unreachable,
+CG-rxrpc-374,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/recvmsg.c,167,rxrpc_verify_data,__builtin_constant_p,
+CG-rxrpc-375,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/recvmsg.c,203,rxrpc_recvmsg_user_id,__builtin_constant_p,
+CG-rxrpc-376,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/recvmsg.c,258,rxrpc_recvmsg_oob,__builtin_expect,
+CG-rxrpc-377,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/recvmsg.c,301,rxrpc_recvmsg_data,__builtin_constant_p,
+CG-rxrpc-378,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/recvmsg.c,365,rxrpc_recvmsg_data,__builtin_expect,
+CG-rxrpc-379,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/recvmsg.c,365,rxrpc_recvmsg_data,__builtin_unreachable,
+CG-rxrpc-380,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/recvmsg.c,530,rxrpc_recvmsg,__builtin_constant_p,
+CG-rxrpc-381,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rtt.c,30,rxrpc_bound_rto,__builtin_constant_p,
+CG-rxrpc-382,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rtt.c,98,rxrpc_rtt_estimator,__builtin_constant_p,
+CG-rxrpc-383,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxperf.c,205,rxperf_open_socket,__builtin_bswap16,
+CG-rxrpc-384,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxperf.c,242,rxperf_close_socket,__builtin_constant_p,
+CG-rxrpc-385,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxperf.c,416,rxperf_deliver_param_block,__builtin_bswap32,
+CG-rxrpc-386,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxperf.c,483,rxperf_deliver_request,__builtin_bswap32,
+CG-rxrpc-387,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxperf.c,523,rxperf_process_call,__builtin_constant_p,
+CG-rxrpc-388,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk_app.c,119,rxgk_yfs_decode_ticket,__builtin_bswap32,
+CG-rxrpc-389,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk_app.c,128,rxgk_yfs_decode_ticket,__builtin_expect,
+CG-rxrpc-390,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk_app.c,207,rxgk_extract_token,__builtin_bswap32,
+CG-rxrpc-391,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,115,rxgk_rekey,__builtin_constant_p,
+CG-rxrpc-392,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,133,rxgk_rekey,__builtin_expect,
+CG-rxrpc-393,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,207,rxgk_get_key,__builtin_constant_p,
+CG-rxrpc-394,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,292,rxgk_alloc_txbuf,__builtin_constant_p,
+CG-rxrpc-395,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,363,rxgk_secure_packet_integrity,__builtin_bswap32,
+CG-rxrpc-396,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,406,rxgk_secure_packet_encrypted,__builtin_bswap32,
+CG-rxrpc-397,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,449,rxgk_secure_packet,__builtin_bswap16,
+CG-rxrpc-398,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,500,rxgk_verify_packet_integrity,__builtin_bswap32,
+CG-rxrpc-399,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,575,rxgk_verify_packet_encrypted,__builtin_bswap32,
+CG-rxrpc-400,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,683,rxgk_issue_challenge,__builtin_bswap32,
+CG-rxrpc-401,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,678,rxgk_issue_challenge,__builtin_bswap16,
+CG-rxrpc-402,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,820,rxgk_insert_response_header,__builtin_bswap32,
+CG-rxrpc-403,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,817,rxgk_insert_response_header,__builtin_bswap16,
+CG-rxrpc-404,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,888,rxgk_construct_authenticator,__builtin_bswap32,
+CG-rxrpc-405,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,909,rxgk_encrypt_authenticator,__builtin_expect,
+CG-rxrpc-406,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,980,rxgk_construct_response,__builtin_bswap32,
+CG-rxrpc-407,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,1133,rxgk_verify_authenticator,__builtin_bswap32,
+CG-rxrpc-408,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,1205,rxgk_verify_response,__builtin_bswap32,
+CG-rxrpc-409,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk.c,1233,rxgk_verify_response,__builtin_bswap64,
+CG-rxrpc-410,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxgk_kdf.c,84,rxgk_derive_transport_key,__builtin_bswap32,
+CG-rxrpc-411,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,148,rxkad_alloc_txbuf,__builtin_constant_p,
+CG-rxrpc-412,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,197,rxkad_prime_packet_security,__builtin_bswap32,
+CG-rxrpc-413,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,226,rxkad_secure_packet_auth,__builtin_bswap32,
+CG-rxrpc-414,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,257,rxkad_secure_packet_encrypt,__builtin_bswap32,
+CG-rxrpc-415,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,298,rxkad_secure_packet,__builtin_constant_p,
+CG-rxrpc-416,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,298,rxkad_secure_packet,__builtin_clzll,
+CG-rxrpc-417,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,308,rxkad_secure_packet,__builtin_bswap32,
+CG-rxrpc-418,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,312,rxkad_secure_packet,__builtin_bswap16,
+CG-rxrpc-419,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,374,rxkad_verify_packet_1,__builtin_bswap32,
+CG-rxrpc-420,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,424,rxkad_verify_packet_2,__builtin_bswap32,
+CG-rxrpc-421,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,465,rxkad_verify_packet,__builtin_constant_p,
+CG-rxrpc-422,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,465,rxkad_verify_packet,__builtin_clzll,
+CG-rxrpc-423,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,475,rxkad_verify_packet,__builtin_bswap32,
+CG-rxrpc-424,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,551,rxkad_issue_challenge,__builtin_bswap32,
+CG-rxrpc-425,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,541,rxkad_issue_challenge,__builtin_bswap16,
+CG-rxrpc-426,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,581,rxkad_calc_response_checksum,__builtin_bswap32,
+CG-rxrpc-427,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,619,rxkad_validate_challenge,__builtin_bswap32,
+CG-rxrpc-428,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,679,rxkad_insert_response_header,__builtin_bswap32,
+CG-rxrpc-429,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,665,rxkad_insert_response_header,__builtin_bswap16,
+CG-rxrpc-430,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,787,des_pcbc_decrypt_inplace,__builtin_memcpy,
+CG-rxrpc-431,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,814,rxkad_decrypt_ticket,__builtin_expect,
+CG-rxrpc-432,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,814,rxkad_decrypt_ticket,__builtin_unreachable,
+CG-rxrpc-433,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,821,rxkad_decrypt_ticket,__builtin_memcpy,
+CG-rxrpc-434,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,887,rxkad_decrypt_ticket,__builtin_bswap32,
+CG-rxrpc-435,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,922,rxkad_decrypt_response,__builtin_bswap32,
+CG-rxrpc-436,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/rxkad.c,1069,rxkad_verify_response,__builtin_bswap32,
+CG-rxrpc-437,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/server_key.c,207,rxrpc_sock_set_manage_response,__builtin_constant_p,
+CG-rxrpc-438,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/sendmsg.c,82,rxrpc_wait_to_be_connected,__builtin_expect,
+CG-rxrpc-439,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/sendmsg.c,112,rxrpc_wait_for_tx_window_intr,__builtin_expect,
+CG-rxrpc-440,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/sendmsg.c,146,rxrpc_wait_for_tx_window_waitall,__builtin_expect,
+CG-rxrpc-441,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/sendmsg.c,176,rxrpc_wait_for_tx_window_nonintr,__builtin_expect,
+CG-rxrpc-442,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/sendmsg.c,220,rxrpc_wait_for_tx_window,__builtin_expect,
+CG-rxrpc-443,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/sendmsg.c,258,rxrpc_queue_packet,__builtin_expect,
+CG-rxrpc-444,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/sendmsg.c,251,rxrpc_queue_packet,__builtin_unreachable,
+CG-rxrpc-445,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/sendmsg.c,297,rxrpc_alloc_txqueue,__builtin_expect,
+CG-rxrpc-446,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/sendmsg.c,420,rxrpc_send_data,__builtin_constant_p,
+CG-rxrpc-447,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/sendmsg.c,814,rxrpc_kernel_send_data,__builtin_expect,
+CG-rxrpc-448,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/sendmsg.c,814,rxrpc_kernel_send_data,__builtin_unreachable,
+CG-rxrpc-449,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/sendmsg.c,881,rxrpc_kernel_set_tx_length,__builtin_expect,
+CG-rxrpc-450,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/txbuf.c,36,rxrpc_alloc_data_txbuf,__builtin_constant_p,
+CG-rxrpc-451,rxrpc,CG,edge,fp,20261204,auto,no-ref-edge,/home/xuhaoran/q2/rxrpc/utils.c,40,rxrpc_extract_addr_from_skb,__builtin_bswap16,
+CG-rxrpc-452,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,af_rxrpc_init,__compiletime_assert_2001,
+CG-rxrpc-453,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,af_rxrpc_init,__kmem_cache_create,
+CG-rxrpc-454,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_purge_oob_queue,__compiletime_assert_1994,
+CG-rxrpc-455,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_listen,__compiletime_assert_1982,
+CG-rxrpc-456,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_write_space,__compiletime_assert_1980,
+CG-rxrpc-457,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_tx_window_space,__compiletime_assert_1967,
+CG-rxrpc-458,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_tx_window_space,__compiletime_assert_1970,
+CG-rxrpc-459,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_peer_mark_tx,__compiletime_assert_1964,
+CG-rxrpc-460,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_wake_up_io_thread,__compiletime_assert_1963,
+CG-rxrpc-461,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_is_conn_aborted,__compiletime_assert_1961,
+CG-rxrpc-462,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_is_conn_aborted,__compiletime_assert_1962,
+CG-rxrpc-463,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_call_state,__compiletime_assert_1959,
+CG-rxrpc-464,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_call_state,__compiletime_assert_1960,
+CG-rxrpc-465,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_set_call_state,__compiletime_assert_1957,
+CG-rxrpc-466,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_set_call_state,__compiletime_assert_1958,
+CG-rxrpc-467,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_alloc_incoming_call,__compiletime_assert_1577,
+CG-rxrpc-468,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_alloc_incoming_call,__compiletime_assert_1578,
+CG-rxrpc-469,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_alloc_incoming_call,__compiletime_assert_1579,
+CG-rxrpc-470,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_alloc_incoming_call,__compiletime_assert_1580,
+CG-rxrpc-471,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_alloc_incoming_call,__compiletime_assert_1582,
+CG-rxrpc-472,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_alloc_incoming_call,__compiletime_assert_1583,
+CG-rxrpc-473,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_alloc_incoming_call,__compiletime_assert_1585,
+CG-rxrpc-474,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_alloc_incoming_call,__compiletime_assert_1586,
+CG-rxrpc-475,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_alloc_incoming_call,__compiletime_assert_1587,
+CG-rxrpc-476,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_alloc_incoming_call,__compiletime_assert_1588,
+CG-rxrpc-477,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_alloc_incoming_call,__compiletime_assert_1589,
+CG-rxrpc-478,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_alloc_incoming_call,__compiletime_assert_1590,
+CG-rxrpc-479,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_discard_prealloc,__compiletime_assert_1574,
+CG-rxrpc-480,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_discard_prealloc,__compiletime_assert_1575,
+CG-rxrpc-481,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_discard_prealloc,__compiletime_assert_1576,
+CG-rxrpc-482,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_service_prealloc_one,__compiletime_assert_1565,
+CG-rxrpc-483,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_service_prealloc_one,__compiletime_assert_1566,
+CG-rxrpc-484,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_service_prealloc_one,__compiletime_assert_1567,
+CG-rxrpc-485,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_service_prealloc_one,__compiletime_assert_1568,
+CG-rxrpc-486,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_service_prealloc_one,__compiletime_assert_1569,
+CG-rxrpc-487,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_service_prealloc_one,__compiletime_assert_1570,
+CG-rxrpc-488,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_service_prealloc_one,__compiletime_assert_1571,
+CG-rxrpc-489,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_service_prealloc_one,__compiletime_assert_1572,
+CG-rxrpc-490,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_service_prealloc_one,__compiletime_assert_1573,
+CG-rxrpc-491,rxrpc,CG,edge,fn,20261204,auto,missing-prod-edge,,0,rxrpc_tx_window_space,__compiletime_assert_1561,
+DFG-rxrpc-492,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,623,,sp,func=rxrpc_to_server kind=def
+DFG-rxrpc-493,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,625,,sp,func=rxrpc_to_server kind=return
+DFG-rxrpc-494,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,625,,flags,func=rxrpc_to_server kind=read-field
+DFG-rxrpc-495,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,625,,hdr,func=rxrpc_to_server kind=read-field
+DFG-rxrpc-496,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,625,,sp,func=rxrpc_to_server kind=use
+DFG-rxrpc-497,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,628,,sp,func=rxrpc_to_client kind=def
+DFG-rxrpc-498,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,630,,rxrpc_to_server,func=rxrpc_to_client kind=return
+DFG-rxrpc-499,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,630,,sp,func=rxrpc_to_client kind=call-arg
+DFG-rxrpc-500,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,960,,txb,func=rxrpc_sending_to_server kind=def
+DFG-rxrpc-501,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,962,,txb,func=rxrpc_sending_to_server kind=return
+DFG-rxrpc-502,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,962,,flags,func=rxrpc_sending_to_server kind=read-field
+DFG-rxrpc-503,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,962,,txb,func=rxrpc_sending_to_server kind=use
+DFG-rxrpc-504,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,965,,txb,func=rxrpc_sending_to_client kind=def
+DFG-rxrpc-505,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,967,,rxrpc_sending_to_server,func=rxrpc_sending_to_client kind=return
+DFG-rxrpc-506,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,967,,txb,func=rxrpc_sending_to_client kind=call-arg
+DFG-rxrpc-507,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1015,,conn,func=rxrpc_get_next_serial kind=def
+DFG-rxrpc-508,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1019,,serial,func=rxrpc_get_next_serial kind=def
+DFG-rxrpc-509,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1019,,tx_serial,func=rxrpc_get_next_serial kind=read-field
+DFG-rxrpc-510,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1019,,conn,func=rxrpc_get_next_serial kind=use
+DFG-rxrpc-511,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1020,,serial,func=rxrpc_get_next_serial kind=use
+DFG-rxrpc-512,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1021,,serial,func=rxrpc_get_next_serial kind=def
+DFG-rxrpc-513,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1022,,tx_serial,func=rxrpc_get_next_serial kind=write-field
+DFG-rxrpc-514,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1022,,serial,func=rxrpc_get_next_serial kind=use
+DFG-rxrpc-515,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1023,,serial,func=rxrpc_get_next_serial kind=return
+DFG-rxrpc-516,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1023,,serial,func=rxrpc_get_next_serial kind=use
+DFG-rxrpc-517,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1029,,conn,func=rxrpc_get_next_serials kind=def
+DFG-rxrpc-518,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1030,,n,func=rxrpc_get_next_serials kind=def
+DFG-rxrpc-519,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1034,,serial,func=rxrpc_get_next_serials kind=def
+DFG-rxrpc-520,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1034,,tx_serial,func=rxrpc_get_next_serials kind=read-field
+DFG-rxrpc-521,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1034,,conn,func=rxrpc_get_next_serials kind=use
+DFG-rxrpc-522,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1035,,serial,func=rxrpc_get_next_serials kind=use
+DFG-rxrpc-523,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1035,,n,func=rxrpc_get_next_serials kind=use
+DFG-rxrpc-524,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1036,,serial,func=rxrpc_get_next_serials kind=def
+DFG-rxrpc-525,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1037,,tx_serial,func=rxrpc_get_next_serials kind=write-field
+DFG-rxrpc-526,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1037,,serial,func=rxrpc_get_next_serials kind=use
+DFG-rxrpc-527,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1037,,n,func=rxrpc_get_next_serials kind=use
+DFG-rxrpc-528,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1038,,serial,func=rxrpc_get_next_serials kind=return
+DFG-rxrpc-529,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1038,,serial,func=rxrpc_get_next_serials kind=use
+DFG-rxrpc-530,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1099,,call,func=rxrpc_is_service_call kind=def
+DFG-rxrpc-531,rxrpc,DFG,event,fp,20261204,auto,no-ref-event,,1101,,__builtin_constant_p,func=rxrpc_is_service_call kind=return
+DFG-cJSON-01,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,145,case_insensitive_strcmp,,kind=use var=string1 base=None field=None
+DFG-cJSON-02,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,145,case_insensitive_strcmp,,kind=use var=string2 base=None field=None
+DFG-cJSON-03,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,243,cJSON_New_Item,,kind=use var=hooks base=None field=None
+DFG-cJSON-04,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,557,ensure,,kind=use var=newbuffer base=None field=None
+DFG-cJSON-05,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,579,update_offset,,kind=use var=buffer base=None field=None
+DFG-cJSON-06,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,650,print_number,,kind=array-index var=None base=number_buffer field=number_buffer[i]
+DFG-cJSON-07,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,1041,print_string_ptr,,kind=deref var=output_pointer base=output_pointer field=*output_pointer
+DFG-cJSON-08,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,1063,print_string_ptr,,kind=call-arg var=output_pointer base=None field=None
+DFG-cJSON-09,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,1099,buffer_skip_whitespace,,kind=use var=buffer base=None field=None
+DFG-cJSON-10,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,1206,cJSON_ParseWithLengthOpts,,kind=use var=buffer base=None field=None
+DFG-cJSON-11,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,1208,cJSON_ParseWithLengthOpts,,kind=write-field var=local_error base=local_error field=local_error.position
+DFG-cJSON-12,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,1854,print_object,,kind=call-arg var=output_buffer base=None field=None
+DFG-cJSON-13,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,1935,get_array_item,,kind=use var=current_child base=None field=None
+DFG-cJSON-14,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2024,create_reference,,kind=use var=reference base=None field=None
+DFG-cJSON-15,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2027,add_item_to_array,,kind=def var=array base=None field=None
+DFG-cJSON-16,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2053,add_item_to_array,,kind=write-field var=array base=array->child field=array->child->prev
+DFG-cJSON-17,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2439,replace_item_in_object,,kind=write-field var=replacement base=replacement field=replacement->string
+DFG-cJSON-18,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2550,cJSON_CreateStringReference,,kind=use var=global_hooks base=None field=None
+DFG-cJSON-19,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2595,cJSON_CreateRaw,,kind=use var=item base=None field=None
+DFG-cJSON-20,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2735,cJSON_CreateDoubleArray,,kind=write-field var=a base=a->child field=a->child->prev
+DFG-cJSON-21,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2839,cJSON_Duplicate_rec,,kind=call-arg var=child base=None field=None
+DFG-cJSON-22,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2840,cJSON_Duplicate_rec,,kind=use var=newchild base=None field=None
+DFG-cJSON-23,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,2881,skip_oneline_comment,,kind=use var=input base=None field=None
+DFG-cJSON-24,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,3024,cJSON_IsNumber,,kind=use var=item base=None field=None
+DFG-cJSON-25,cJSON,DFG,event,tp,20261204,承宇,manual-source-check,cJSON.c,3049,cJSON_IsArray,,kind=read-field var=item base=item field=item->type
+DFG-zlib-01,zlib,DFG,event,tp,20261204,承宇,manual-source-check,adler32.c,104,adler32_z,,kind=use var=adler base=None field=None
+DFG-zlib-02,zlib,DFG,event,tp,20261204,承宇,manual-source-check,compress.c,37,compress2,,kind=return var=err base=None field=None
+DFG-zlib-03,zlib,DFG,event,tp,20261204,承宇,manual-source-check,compress.c,41,compress2,,kind=use var=source base=None field=None
+DFG-zlib-04,zlib,DFG,event,tp,20261204,承宇,manual-source-check,crc32.c,822,crc32_z,,kind=array-index var=None base=crc_braid_table[k] field=crc_braid_table[k][(word2 >> (k << 3)) & 0xff]
+DFG-zlib-05,zlib,DFG,event,tp,20261204,承宇,manual-source-check,deflate.c,734,deflatePrime,,kind=use var=bits base=None field=None
+DFG-zlib-06,zlib,DFG,event,tp,20261204,承宇,manual-source-check,deflate.c,798,deflateTune,,kind=def var=max_chain base=None field=None
+DFG-zlib-07,zlib,DFG,event,tp,20261204,承宇,manual-source-check,deflate.c,1057,deflate,,kind=use var=s base=None field=None
+DFG-zlib-08,zlib,DFG,event,tp,20261204,承宇,manual-source-check,deflate.c,2059,deflate_rle,,kind=read-field var=s base=s field=s->window
+DFG-zlib-09,zlib,DFG,event,tp,20261204,承宇,manual-source-check,deflate.c,2078,deflate_rle,,kind=read-field var=s base=s field=s->match_length
+DFG-zlib-10,zlib,DFG,event,tp,20261204,承宇,manual-source-check,gzlib.c,69,gz_reset,,kind=def var=state base=None field=None
+DFG-zlib-11,zlib,DFG,event,tp,20261204,承宇,manual-source-check,gzlib.c,406,gzseek64,,kind=write-field var=state base=state field=state->skip
+DFG-zlib-12,zlib,DFG,event,tp,20261204,承宇,manual-source-check,gzlib.c,533,gz_error,,kind=use var=state base=None field=None
+DFG-zlib-13,zlib,DFG,event,tp,20261204,承宇,manual-source-check,gzlib.c,543,gz_error,,kind=use var=msg base=None field=None
+DFG-zlib-14,zlib,DFG,event,tp,20261204,承宇,manual-source-check,gzwrite.c,392,gzvprintf,,kind=read-field var=strm base=strm field=strm->avail_in
+DFG-zlib-15,zlib,DFG,event,tp,20261204,承宇,manual-source-check,infback.c,405,inflateBack,,kind=use var=state base=None field=None
+DFG-zlib-16,zlib,DFG,event,tp,20261204,承宇,manual-source-check,inffast.c,227,inflate_fast,,kind=use var=op base=None field=None
+DFG-zlib-17,zlib,DFG,event,tp,20261204,承宇,manual-source-check,inflate.c,290,fixedtables,,kind=write-field var=state base=state field=state->distbits
+DFG-zlib-18,zlib,DFG,event,tp,20261204,承宇,manual-source-check,inflate.c,736,inflate,,kind=use var=state base=None field=None
+DFG-zlib-19,zlib,DFG,event,tp,20261204,承宇,manual-source-check,inflate.c,738,inflate,,kind=read-field var=state base=state field=state->flags
+DFG-zlib-20,zlib,DFG,event,tp,20261204,承宇,manual-source-check,inflate.c,780,inflate,,kind=use var=len base=None field=None
+DFG-zlib-21,zlib,DFG,event,tp,20261204,承宇,manual-source-check,inflate.c,1012,inflate,,kind=def var=ret base=None field=None
+DFG-zlib-22,zlib,DFG,event,tp,20261204,承宇,manual-source-check,trees.c,510,pqdownheap,,kind=use var=s base=None field=None
+DFG-zlib-23,zlib,DFG,event,tp,20261204,承宇,manual-source-check,trees.c,764,send_tree,,kind=use var=tree base=None field=None
+DFG-zlib-24,zlib,DFG,event,fp,20261204,承宇,manual-source-check,trees.c,844,send_all_trees,,"array-index 落在调用实参里的成员链上（send_bits(s, s->bl_tree[bl_order[rank]].Len, 3)），base/field 文本无意义"
+DFG-zlib-25,zlib,DFG,event,tp,20261204,承宇,manual-source-check,zutil.c,286,zcalloc,,kind=def var=size base=None field=None
+DFG-rxrpc-01,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,af_rxrpc.c,347,rxrpc_kernel_begin_call,,kind=def var=notify_rx base=None field=None
+DFG-rxrpc-02,rxrpc,DFG,event,fp,20261204,承宇,manual-source-check,af_rxrpc.c,360,rxrpc_kernel_begin_call,,WARN_ON_ONCE 宏展开；字段应为 peer->local
+DFG-rxrpc-03,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,af_rxrpc.c,761,rxrpc_getsockopt,,kind=use var=val base=None field=None
+DFG-rxrpc-04,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,call_event.c,459,rxrpc_input_call_event,,kind=call-arg var=call base=None field=None
+DFG-rxrpc-05,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,call_object.c,180,rxrpc_alloc_call,,kind=call-arg var=call base=None field=None
+DFG-rxrpc-06,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,call_object.c,619,rxrpc_release_calls_on_socket,,kind=call-arg var=call base=None field=None
+DFG-rxrpc-07,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,conn_object.c,371,rxrpc_put_connection,,kind=call-arg var=conn base=None field=None
+DFG-rxrpc-08,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,conn_object.c,455,rxrpc_service_connection_reaper,,kind=call-arg var=conn base=None field=None
+DFG-rxrpc-09,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,conn_service.c,99,rxrpc_publish_service_conn,,kind=read-field var=peer base=peer field=peer->service_conn_lock
+DFG-rxrpc-10,rxrpc,DFG,event,fp,20261204,承宇,manual-source-check,input.c,358,rxrpc_end_tx_phase,,枚举常量被当作变量实参
+DFG-rxrpc-11,rxrpc,DFG,event,fp,20261204,承宇,manual-source-check,input.c,370,rxrpc_end_tx_phase,,枚举常量被当作变量实参
+DFG-rxrpc-12,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,oob.c,203,rxrpc_respond_to_oob,,kind=read-field var=p base=p field=p->abort_code
+DFG-rxrpc-13,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,output.c,272,rxrpc_send_ack_packet,,kind=call-arg var=kv base=None field=None
+DFG-rxrpc-14,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,output.c,679,rxrpc_send_data_packet,,kind=use var=call base=None field=None
+DFG-rxrpc-15,rxrpc,DFG,event,fp,20261204,承宇,manual-source-check,output.c,684,rxrpc_send_data_packet,,枚举常量被当作变量 use
+DFG-rxrpc-16,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,output.c,684,rxrpc_send_data_packet,,kind=def var=frag base=None field=None
+DFG-rxrpc-17,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,output.c,829,rxrpc_reject_packet,,kind=write-field var=msg base=msg field=msg.msg_controllen
+DFG-rxrpc-18,rxrpc,DFG,event,fp,20261204,承宇,manual-source-check,rxgk.c,359,rxgk_secure_packet_integrity,,base 文本错误（应为 hdr）；宏 htonl 包裹
+DFG-rxrpc-19,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,rxgk.c,1310,rxgk_clear,,kind=use var=i base=None field=None
+DFG-rxrpc-20,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,rxkad.c,195,rxkad_prime_packet_security,,kind=use var=conn base=None field=None
+DFG-rxrpc-21,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,rxkad.c,416,rxkad_verify_packet_2,,kind=use var=token base=None field=None
+DFG-rxrpc-22,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,rxperf.c,166,rxperf_charge_preallocation,,kind=call-arg var=call base=None field=None
+DFG-rxrpc-23,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,rxperf.c,291,rxperf_deliver_to_call,,kind=use var=state base=None field=None
+DFG-rxrpc-24,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,sendmsg.c,456,rxrpc_send_data,,kind=def var=ret base=None field=None
+DFG-rxrpc-25,rxrpc,DFG,event,tp,20261204,承宇,manual-source-check,server_key.c,94,rxrpc_free_preparse_s,,kind=def var=sec base=None field=None
